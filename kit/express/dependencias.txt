@@ -1,0 +1,9 @@
+# Kit SDD · Express 5 (JavaScript ESM). Dependencias de desarrollo que instalar.sh agrega (+) o quita (-).
+# Las que se quitan solo se desinstalan si están en package.json.
+# Jest corre en modo ESM (node --experimental-vm-modules); jest se importa desde @jest/globals.
+# Los tests de API con Playwright no necesitan navegador.
+
++ jest@^30
++ @jest/globals@^30
++ @playwright/test@^1
++ @faker-js/faker@^9

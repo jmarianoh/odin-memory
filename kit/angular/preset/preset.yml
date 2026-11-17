@@ -1,0 +1,81 @@
+schema_version: "1.0"
+
+preset:
+  id: "sdd-angular"
+  name: "SDD Angular · Jest + Playwright"
+  version: "1.0.0"
+  description: "Pruebas obligatorias en el flujo speckit para APP (frontend) Angular 20: Jest junto al código, Playwright en tests/, datos de prueba y tests en español"
+  author: "kit-sdd"
+  repository: "odin-memory/kit"
+  license: "UNLICENSED"
+
+requires:
+  speckit_version: ">=1.0.0"
+
+provides:
+  templates:
+    - type: "template"
+      name: "spec-template"
+      file: "templates/spec-template.md"
+      description: "Spec en español con un ID ESC-USn-nn por escenario de aceptación"
+      strategy: "replace"
+
+    - type: "template"
+      name: "plan-template"
+      file: "templates/plan-template.append.md"
+      description: "Agrega las secciones Estrategia de pruebas y Datos de prueba"
+      strategy: "append"
+
+    - type: "template"
+      name: "tasks-template"
+      file: "templates/tasks-template.append.md"
+      description: "Tests obligatorios (Jest + Playwright por escenario) y fase final de ejecución"
+      strategy: "append"
+
+    - type: "command"
+      name: "speckit.specify"
+      file: "commands/speckit.specify.append.md"
+      description: "Spec en español con IDs ESC por escenario"
+      strategy: "append"
+
+    - type: "command"
+      name: "speckit.plan"
+      file: "commands/speckit.plan.append.md"
+      description: "Testing del stack, estrategia de pruebas y datos de prueba"
+      strategy: "append"
+
+    - type: "command"
+      name: "speckit.tasks"
+      file: "commands/speckit.tasks.append.md"
+      description: "Tareas de test obligatorias y cobertura de cada escenario"
+      strategy: "append"
+
+    - type: "command"
+      name: "speckit.implement"
+      file: "commands/speckit.implement.append.md"
+      description: "Comandos del stack, verde para cerrar, tests en español y reglas de datos"
+      strategy: "append"
+
+    - type: "command"
+      name: "speckit.analyze"
+      file: "commands/speckit.analyze.append.md"
+      description: "Cobertura de escenarios con Playwright y de historias con Jest"
+      strategy: "append"
+
+    - type: "command"
+      name: "speckit.bug.fix"
+      file: "commands/speckit.bug.fix.append.md"
+      description: "Test de regresión con Jest y Playwright"
+      strategy: "append"
+
+    - type: "command"
+      name: "speckit.bug.test"
+      file: "commands/speckit.bug.test.append.md"
+      description: "Verificación con las suites Jest y Playwright"
+      strategy: "append"
+
+tags:
+  - "sdd"
+  - "jest"
+  - "playwright"
+  - "angular"

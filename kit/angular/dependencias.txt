@@ -1,0 +1,18 @@
+# Kit SDD · Angular 20. Dependencias de desarrollo que instalar.sh agrega (+) o quita (-).
+# Las que se quitan solo se desinstalan si están en package.json.
+# jest-preset-angular 15 requiere Angular >=20 <23, Jest 30, jsdom >=26 y TypeScript >=5.8.
+
++ jest@^30
++ jest-environment-jsdom@^30
++ jest-preset-angular@^15
++ @types/jest@^30
++ @playwright/test@^1
++ @faker-js/faker@^9
+
+- karma
+- karma-chrome-launcher
+- karma-coverage
+- karma-jasmine
+- karma-jasmine-html-reporter
+- jasmine-core
+- @types/jasmine

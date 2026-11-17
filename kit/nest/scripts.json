@@ -1,0 +1,4 @@
+{
+  "test": "jest",
+  "test:e2e": "playwright test"
+}

@@ -1,0 +1,6 @@
+{
+  "test": "jest",
+  "test:e2e": "playwright test",
+  "test:e2e:mock": "playwright test --project=ui-mock",
+  "test:e2e:int": "playwright test --project=ui-integracion"
+}

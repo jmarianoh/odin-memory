@@ -1,0 +1,7 @@
+# Kit SDD · NestJS 10. Dependencias de desarrollo que instalar.sh agrega (+) o quita (-).
+# Las que se quitan solo se desinstalan si están en package.json.
+# Jest ya viene con el CLI de Nest (configuración en package.json, rootDir src); el kit no lo cambia.
+# Los tests de API con Playwright no necesitan navegador.
+
++ @playwright/test@^1
++ @faker-js/faker@^9
