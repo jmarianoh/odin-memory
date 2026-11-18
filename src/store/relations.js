@@ -1,7 +1,7 @@
 import { StoreError, storeError } from './errors.js';
 import { SYNC_ENTITY, SYNC_OP_UPSERT, journalMutation } from './journal.js';
 import { SAVE_CANDIDATE_RELEVANT_FN, TERM_SEPARATOR, saveCandidateTerms } from './relation-udf.js';
-import { newSyncId, nullableString, sanitizeFtsCandidates } from './text.js';
+import { newSyncId, nullableString, sanitizeFtsCandidates, stripPrivateTags, validateFtsQueryLength } from './text.js';
 
 export const RELATION = Object.freeze({
   pending: 'pending',
@@ -102,6 +102,7 @@ export function findCandidates(store, savedId, opts = {}) {
   const project = opts.project ? opts.project : saved.project;
   const scope = opts.scope ? opts.scope : saved.scope;
   const queryText = (opts.query ?? '').trim() === '' ? saved.title : opts.query;
+  validateFtsQueryLength(queryText);
   const ftsQuery = sanitizeFtsCandidates(queryText);
   if (ftsQuery === '') return { candidates: [], errors: [] };
 
@@ -239,7 +240,8 @@ export function judgeRelation(store, p) {
        SET relation = ?, reason = ?, evidence = ?, confidence = ?, judgment_status = 'judged',
            marked_by_actor = ?, marked_by_kind = ?, marked_by_model = ?, session_id = ?, updated_at = datetime('now')
        WHERE sync_id = ?`,
-      p.relation, p.reason ?? null, p.evidence ?? null, p.confidence ?? null,
+      // Las explicaciones se redactan antes de guardarse: las respuestas y la sincronización leen esta fila.
+      p.relation, p.reason == null ? null : stripPrivateTags(p.reason), p.evidence == null ? null : stripPrivateTags(p.evidence), p.confidence ?? null,
       p.marked_by_actor ?? '', p.marked_by_kind ?? '', nullableString(p.marked_by_model), nullableString(p.session_id),
       p.judgment_id,
     );

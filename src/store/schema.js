@@ -137,6 +137,7 @@ CREATE TABLE IF NOT EXISTS observations (
   created_at TEXT    NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT    NOT NULL DEFAULT (datetime('now')),
   deleted_at TEXT, review_after TEXT, superseded_by_sync_id TEXT, expires_at TEXT, embedding BLOB, embedding_model TEXT, embedding_created_at TEXT,
+  org TEXT,
   FOREIGN KEY (session_id) REFERENCES sessions(id)
 );
 
@@ -270,6 +271,19 @@ CREATE TABLE IF NOT EXISTS sync_chunks (
   PRIMARY KEY (target_key, chunk_id)
 );
 
+-- Evidencia local derivada de los borrados de un chunk inmutable (resumen por chunk,
+-- origen y versión de manifiesto). Nunca se exporta. Se declara por compatibilidad de
+-- catálogo; el importador de odin no la escribe.
+CREATE TABLE IF NOT EXISTS sync_chunk_delete_evidence (
+  target_key TEXT NOT NULL,
+  scope TEXT NOT NULL,
+  manifest_version INTEGER NOT NULL,
+  chunk_id TEXT NOT NULL,
+  deleted_ids TEXT NOT NULL,
+  PRIMARY KEY (target_key, scope, manifest_version, chunk_id),
+  FOREIGN KEY (target_key, chunk_id) REFERENCES sync_chunks(target_key, chunk_id) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS sync_enrolled_projects (
   project     TEXT PRIMARY KEY,
   enrolled_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -367,4 +381,12 @@ CREATE INDEX IF NOT EXISTS idx_sad_scope_status_seen
 CREATE INDEX IF NOT EXISTS idx_sad_status_seen
   ON sync_apply_deferred(apply_status, first_seen_at);
 CREATE INDEX IF NOT EXISTS idx_cloud_upgrade_state_stage ON cloud_upgrade_state(stage);
+`;
+
+/**
+ * Índices sobre columnas añadidas por `COLUMN_MIGRATIONS`: se crean después de
+ * añadir la columna, para que una base anterior a ella no falle al abrir.
+ */
+export const POST_COLUMN_INDEXES = `
+CREATE INDEX IF NOT EXISTS idx_obs_org ON observations(org);
 `;

@@ -1,6 +1,7 @@
+import { SOURCE_PROCESS_OVERRIDE } from '../../project/detect.js';
 import { resolve as resolveProject } from '../../project/resolution.js';
 import {
-  exportData, exportProject, exportToJsonValue, formatCompactionContext, formatContext, importData, listProjectNames, listProjectsWithStats, parseExportData,
+  exportData, exportProject, exportToJsonValue, formatCompactionContext, formatContext, importData, inspectProject, listProjectNames, listProjectsWithStats, parseExportData,
   stats, statsProject,
 } from '../../store/index.js';
 import { toGoJson } from '../../store/backup.js';
@@ -64,7 +65,7 @@ export function compactionContextRoute(ctx) {
 export function listProjectsRoute(ctx) {
   let projects;
   try {
-    projects = listProjectsWithStats(ctx.store);
+    projects = listProjectsWithStats(ctx.store, goTrim(ctx.query.get('org') ?? ''));
   } catch (err) {
     throw new HttpError(500, err.message);
   }
@@ -111,6 +112,17 @@ export function currentProjectRoute(ctx) {
   } catch (err) {
     if (err.code !== 'ambiguous_project') throw projectResolutionError(ctx, err.result ?? {}, err);
     res = err.result ?? {};
+  }
+  // El proyecto del proceso se elige sin leer config.json; la organización del
+  // directorio se lee aparte, solo inspeccionando (sin crear el vínculo de git).
+  if (res.source === SOURCE_PROCESS_OVERRIDE) {
+    let org = '';
+    try {
+      org = inspectProject(ctx.store, cwd).org ?? '';
+    } catch {
+      // sin organización legible
+    }
+    res = { ...res, org };
   }
   sendJson(ctx.res, 200, currentProjectPayload(cwd, res));
 }

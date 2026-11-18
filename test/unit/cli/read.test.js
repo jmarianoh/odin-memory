@@ -50,7 +50,7 @@ test('search valida argumentos y proyectos', async (t) => {
   seed(w);
   const none = await w.odin(['search']);
   assert.equal(none.code, 1);
-  assert.equal(none.err, 'usage: odin search <query> [--type TYPE] [--project PROJECT|--all] [--scope SCOPE] [--limit N] [--match all|any]\n');
+  assert.equal(none.err, 'usage: odin search <query> [--type TYPE] [--project PROJECT|--all] [--scope SCOPE] [--org ORG] [--limit N] [--match all|any]\n');
   const empty = await w.odin(['search', '--type', 'decision']);
   assert.equal(empty.code, 1);
   assert.equal(empty.err, 'error: search query is required\n');

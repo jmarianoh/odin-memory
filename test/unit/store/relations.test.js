@@ -226,3 +226,17 @@ test('listRelations y countRelations: filtros, orden, paginación y relaciones a
   assert.equal(getRelationByIntId(store, all[0].id).target_title, 'Otra');
   assert.throws(() => getRelationByIntId(store, 999), code('relation_not_found'));
 });
+
+test('judgeRelation redacta los bloques privados de reason y evidence antes de guardarlos', (t) => {
+  const store = setup(t);
+  const a = save(store, 'Redis cache layer');
+  const b = save(store, 'Cache strategy for redis');
+  saveRelation(store, { sync_id: 'rel-p', source_id: syncId(store, a), target_id: syncId(store, b) });
+  const judged = judgeRelation(store, {
+    judgment_id: 'rel-p', relation: 'related', reason: 'público <private>clave-secreta</private> fin', evidence: '<private>token</private>',
+  });
+  assert.doesNotMatch(JSON.stringify(judged), /clave-secreta|token/);
+  const row = store.db.get("SELECT reason, evidence FROM memory_relations WHERE sync_id = 'rel-p'");
+  assert.doesNotMatch(`${row.reason} ${row.evidence}`, /clave-secreta|token/);
+  assert.match(row.reason, /público .* fin/);
+});

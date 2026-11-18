@@ -77,12 +77,13 @@ El directorio de cada sesión se evalúa con `detectProjectFull(dir, { inspectOn
 
 ### `sync_mutation_required_fields`
 
-Lee las observaciones activas con tipo, título o contenido en blanco y las mutaciones pendientes del objetivo `cloud` (`acked_at IS NULL`).
+Lee las observaciones activas con tipo, título o contenido en blanco y las mutaciones pendientes del objetivo `cloud` (`acked_at IS NULL`). Con proyecto, `listPendingProjectMutations` compara el dueño **normalizado** de cada fila (desde 0.33.0: una columna ` demo ` pertenece al alcance `demo`), en lugar de la igualdad exacta en SQL.
 
 - Observación de origen corrupta: `blocking`, `observation_source_missing_required_fields`, evidencia = la fila tipada, pista de reparación distinta si faltan `type` o `content`.
 - Mutación en cuarentena: `info`, `sync_mutation_quarantined` (evidencia, no bloquea).
 - Mutación sustituida: con razón, evidencia y fecha → `info`, `sync_mutation_superseded`; si falta alguno → `blocking`, `sync_mutation_superseded_evidence_incomplete`.
 - El resto se valida con `validateSyncMutationPayload`; si falla → `blocking` con su `reason_code` y `message`.
+- **Proyecto inválido** (0.33.0): el diario se escribe siempre, así que en un equipo solo local las filas globales son legítimas; pero con la nube en uso (algún proyecto inscrito) una mutación con columna `project` vacía o con espacios (`goTrim(project) !== project`) bloquea igual que la guarda del empuje. Si la carga ya falla, se conserva su motivo y mensaje; si no, `sync_mutation_project_invalid`, `Pending cloud mutation has an empty or padded project column.`, `missing_fields: ["mutation.project"]`. Para esas filas la pista de reparación va **sin** `--project` (un dueño con espacios solo se repara sin alcance), y su proyecto no se informa además como no inscrito.
 - El atraso de mutaciones de proyectos **no inscritos** (`non_enrolled_pending_mutations`, `blocking`) solo se evalúa si hay al menos un proyecto inscrito: en un equipo solo local el diario guarda todo sin inscribir y eso es lo normal.
 - Los bloqueantes encabezan el resumen; la evidencia correcta es `{corrupt_source_observations, pending_mutations_evaluated, terminal_mutations?}`.
 

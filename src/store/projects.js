@@ -70,18 +70,27 @@ export function listProjectNames(store) {
 }
 
 /**
- * Proyectos con sus recuentos, de más a menos observaciones.
+ * Proyectos con sus recuentos, de más a menos observaciones. Con `org`, los
+ * recuentos de observaciones se limitan a esa organización y solo aparecen los
+ * proyectos que tienen alguna observación suya.
  * @param {import('./store.js').Store} store
+ * @param {string} [org] organización (se recorta); vacía = todos los proyectos
  * @returns {{ name: string, observation_count: number, session_count: number, prompt_count: number, directories: string[] }[]}
  */
-export function listProjectsWithStats(store) {
+export function listProjectsWithStats(store, org = '') {
   const { db } = store;
+  org = typeof org === 'string' ? goTrim(org) : '';
   const byName = new Map();
   const entry = (name) => {
     if (!byName.has(name)) byName.set(name, { name, observation_count: 0, session_count: 0, prompt_count: 0, directories: [] });
     return byName.get(name);
   };
-  for (const r of db.all("SELECT project, COUNT(*) AS cnt FROM observations WHERE project IS NOT NULL AND project != '' AND deleted_at IS NULL GROUP BY project")) {
+  // Con organización, solo entran los proyectos con alguna observación de esa
+  // organización: sesiones y prompts no tienen ese eje y solo completan a esos.
+  const existing = (name) => (org === '' ? entry(name) : byName.get(name));
+  const orgFilter = org === '' ? '' : ' AND org = ?';
+  const orgArgs = org === '' ? [] : [org];
+  for (const r of db.all(`SELECT project, COUNT(*) AS cnt FROM observations WHERE project IS NOT NULL AND project != '' AND deleted_at IS NULL${orgFilter} GROUP BY project`, ...orgArgs)) {
     entry(r.project).observation_count = Number(r.cnt);
   }
   const sessions = new Map();
@@ -92,12 +101,14 @@ export function listProjectsWithStats(store) {
     sessions.set(r.project, data);
   }
   for (const [name, data] of sessions) {
-    const e = entry(name);
+    const e = existing(name);
+    if (!e) continue;
     e.session_count = data.count;
     e.directories = [...data.dirs];
   }
   for (const r of db.all("SELECT project, COUNT(*) AS cnt FROM user_prompts WHERE project IS NOT NULL AND project != '' GROUP BY project")) {
-    entry(r.project).prompt_count = Number(r.cnt);
+    const e = existing(r.project);
+    if (e) e.prompt_count = Number(r.cnt);
   }
   return [...byName.values()].sort((a, b) => b.observation_count - a.observation_count);
 }

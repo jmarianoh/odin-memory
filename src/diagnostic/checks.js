@@ -201,6 +201,10 @@ function syncMutationRequiredFields(scope) {
   const code = CHECK.syncMutationRequiredFields;
   const sourceObservations = listDiagnosticObservationRequiredFields(scope.store, scope.project);
   const mutations = listPendingProjectMutations(scope.store, scope.project);
+  // El diario se escribe siempre, así que en una instalación solo local las filas
+  // globales son legítimas. Con la nube en uso, se aplica la guarda del empuje.
+  const usesCloudSync = listEnrolledProjects(scope.store).length > 0;
+  const invalidProjects = new Set();
   const blocking = [];
   const terminal = [];
   for (const observation of sourceObservations) {
@@ -253,8 +257,18 @@ function syncMutationRequiredFields(scope) {
       }
       continue;
     }
-    const validation = validateSyncMutationPayload(mutation.entity, mutation.op, mutation.payload, mutation.entity_key);
+    const validation = { ...validateSyncMutationPayload(mutation.entity, mutation.op, mutation.payload, mutation.entity_key) };
+    if (usesCloudSync && (mutation.project === '' || goTrim(mutation.project) !== mutation.project)) {
+      invalidProjects.add(mutation.project);
+      if (!validation.reason_code) {
+        validation.reason_code = 'sync_mutation_project_invalid';
+        validation.message = 'Pending cloud mutation has an empty or padded project column.';
+        validation.missing_fields = ['mutation.project'];
+      }
+    }
     if (!validation.reason_code) continue;
+    // Un dueño con espacios en la columna solo se repara sin alcance de proyecto.
+    const repairProject = invalidProjects.has(mutation.project) ? '' : scope.project;
     blocking.push(finding(code, {
       severity: SEVERITY.blocking,
       reason_code: validation.reason_code,
@@ -263,7 +277,7 @@ function syncMutationRequiredFields(scope) {
       evidence: mapEvidence({
         seq: mutation.seq, target_key: mutation.target_key, project: mutation.project, entity: mutation.entity, op: mutation.op, entity_key: mutation.entity_key, missing_fields: validation.missing_fields ?? null,
       }),
-      safe_next_step: syncMutationRequiredFieldsRepairHint(scope.project),
+      safe_next_step: syncMutationRequiredFieldsRepairHint(repairProject),
       requires_confirmation: true,
     }));
   }
@@ -271,9 +285,10 @@ function syncMutationRequiredFields(scope) {
   const rollUp = () => [...blocking, ...terminal];
 
   // Un atraso de proyectos no inscritos solo es un fallo si este equipo usa la nube.
-  if (listEnrolledProjects(scope.store).length === 0) return resultFromFindings(code, evidence, rollUp());
+  if (!usesCloudSync) return resultFromFindings(code, evidence, rollUp());
   const scoped = normalizeProjectName(scope.project);
   for (const entry of countPendingNonEnrolledSyncMutations(scope.store, DEFAULT_SYNC_TARGET_KEY)) {
+    if (invalidProjects.has(entry.project)) continue; // ya informado como metadato corrupto, no como falta de inscripción
     const project = normalizeProjectName(entry.project);
     if (scoped !== '' && project !== scoped) continue;
     blocking.push(finding(code, {

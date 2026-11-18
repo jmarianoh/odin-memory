@@ -74,11 +74,12 @@ export function migrateProject(store, oldName, newName) {
   });
 }
 
-/** Un origen es fusionable si normaliza al canónico o, en modo explícito, difiere solo en `-`/`_`. */
+/** Un origen es fusionable si normaliza al canónico o, en modo explícito, difiere solo en `-`, `_` o espacios ASCII. */
 function mergeEligible(source, canonical, explicit) {
   if (source === canonical) return true;
   if (!explicit) return false;
-  const strip = (name) => name.replace(/[-_]/g, '');
+  // Solo el espacio ASCII cuenta como separador: ni tabuladores ni espacios no separables.
+  const strip = (name) => name.replace(/[-_ ]/g, '');
   return strip(source) === strip(canonical) && source !== canonical;
 }
 
@@ -158,7 +159,7 @@ function merge(store, sources, canonical, explicit) {
     if (!mergeEligible(n, canonical, explicit)) {
       throw fail(
         explicit
-          ? `source project ${q(source)} must normalize to canonical project ${q(canonical)} or differ only by corresponding '-' and '_' separators`
+          ? `source project ${q(source)} must normalize to canonical project ${q(canonical)} or differ only by ASCII spaces, '-' and '_' separators`
           : `source project ${q(source)} must normalize to canonical project ${q(canonical)}`,
       );
     }

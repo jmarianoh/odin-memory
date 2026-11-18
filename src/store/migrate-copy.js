@@ -213,9 +213,34 @@ function normalizeDdl(ddl) {
 function catalogOf(db) {
   const out = {};
   for (const r of db.prepare('SELECT name, type, tbl_name, ifnull(sql, \'\') AS sql FROM sqlite_schema').all()) {
+    // SQLite admite que un trigger se llame como un índice o una tabla: un mapa por
+    // nombre descartaría un objeto desconocido antes de la comparación exacta.
+    if (Object.hasOwn(out, r.name)) throw new Error('unsupported database catalog; duplicate object name');
     out[r.name] = { kind: r.type, table: r.tbl_name, sql: normalizeDdl(sqlWhitespace(r.sql)) };
   }
   return out;
+}
+
+/** Quita una definición de columna del DDL ya normalizado (columnas ordenadas, `,` final). */
+function withoutColumnDdl(sql, column) {
+  const start = sql.indexOf('(');
+  const parts = sql.slice(start + 1, -2).split(',');
+  return `${sql.slice(0, start + 1)}${parts.filter((p) => p !== column).join(',')},)`;
+}
+
+/**
+ * Catálogos admitidos además del actual: el anterior a la evidencia de borrados por
+ * chunk y el anterior a la organización (0.32.0), que difieren solo en objetos que la
+ * migración añade de forma atómica. Cualquier otra diferencia sigue fallando.
+ */
+function previousCatalogs(current) {
+  const withoutEvidence = { ...current };
+  delete withoutEvidence.sync_chunk_delete_evidence;
+  delete withoutEvidence.sqlite_autoindex_sync_chunk_delete_evidence_1;
+  const beforeOrg = { ...withoutEvidence };
+  delete beforeOrg.idx_obs_org;
+  beforeOrg.observations = { ...beforeOrg.observations, sql: withoutColumnDdl(beforeOrg.observations.sql, 'org TEXT') };
+  return [withoutEvidence, beforeOrg];
 }
 
 /** El catálogo de una base recién creada por esta versión: la referencia de lo admisible. */
@@ -233,14 +258,16 @@ function currentCatalog() {
   }
 }
 
-/** Solo se admite el esquema y el catálogo exactos de esta versión; cualquier objeto desconocido falla. */
+/** Solo se admite el esquema y el catálogo exactos de esta versión o de los inmediatamente anteriores; cualquier objeto desconocido falla. */
 function validateCopy(db) {
   const version = Object.values(db.prepare('PRAGMA user_version').get())[0];
   if (version !== SCHEMA_VERSION) throw new Error(`unsupported database schema version: ${version}`);
   integrityCheck(db);
   const actual = catalogOf(db);
   const current = currentCatalog();
-  if (JSON.stringify(Object.entries(actual).sort()) !== JSON.stringify(Object.entries(current).sort())) {
+  const key = (catalog) => JSON.stringify(Object.entries(catalog).sort());
+  const actualKey = key(actual);
+  if (![current, ...previousCatalogs(current)].some((catalog) => key(catalog) === actualKey)) {
     throw new Error("unsupported database catalog; use a core supporting this store's exact shape");
   }
 }

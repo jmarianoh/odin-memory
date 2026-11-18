@@ -117,6 +117,7 @@ export function currentProjectPayload(cwd, res) {
     cwd,
     available_projects: res.available_projects ?? null,
   };
+  if (res.org) payload.org = res.org;
   if (res.warning) payload.warning = res.warning;
   if (res.error) payload.error_hint = res.error.message;
   return payload;

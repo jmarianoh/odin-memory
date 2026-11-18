@@ -15,6 +15,7 @@ const snapshot = JSON.parse(readFileSync(join(root, 'upstream', 'contracts', 'mc
 /** Renombres, de lo más específico a lo más general. */
 const RENAMES = [
   ["'Engram,engram-memory,ENGRAM'", "'Odin,odin-memory,ODIN'"],
+  ['.engram/config.json', '.odin-memory/config.json'],
   ["(e.g. 'engram')", "(e.g. 'odin')"],
   ['marked_by_actor="engram"', 'marked_by_actor="odin"'],
   ['engram doctor --json', 'odin doctor --json'],

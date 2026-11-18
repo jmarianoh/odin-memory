@@ -96,7 +96,7 @@ export function cmdDoctorRepair(cli, config) {
         return fail(cli, err.message);
       }
       return print(cli, {
-        ...result.quarantine, directory_repairs: result.directory_repairs, repairs: result.repairs, superseded: result.superseded, source_repairs: result.source_repairs,
+        ...result.quarantine, project_repairs: result.project_repairs, directory_repairs: result.directory_repairs, repairs: result.repairs, superseded: result.superseded, source_repairs: result.source_repairs,
         ...(result.source_repair_backup_path ? { source_repair_backup_path: result.source_repair_backup_path } : {}), source_unrepairable: result.source_unrepairable,
       });
     }

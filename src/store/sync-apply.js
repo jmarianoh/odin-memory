@@ -214,10 +214,10 @@ function applyObservationUpsert(db, p) {
       )));
     }
     db.run(
-      `INSERT INTO observations (sync_id, session_id, type, title, content, tool_name, project, scope, topic_key, normalized_hash, revision_count, duplicate_count, last_seen_at, review_after, created_at, updated_at, deleted_at)
-       VALUES (?, ?, ?, ?, ?, ?, CAST(? AS TEXT), ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
+      `INSERT INTO observations (sync_id, session_id, type, title, content, tool_name, project, scope, org, topic_key, normalized_hash, revision_count, duplicate_count, last_seen_at, review_after, created_at, updated_at, deleted_at)
+       VALUES (?, ?, ?, ?, ?, ?, CAST(? AS TEXT), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
       p.sync_id, p.session_id, text(p.type), text(p.title), text(p.content), optional(p.tool_name), optional(p.project), normalizeScope(p.scope),
-      optional(p.topic_key), hashNormalized(text(p.content)), revisionCount, duplicateCount, optional(p.last_seen_at), reviewAfter, createdAt, updatedAt,
+      optional(p.org), optional(p.topic_key), hashNormalized(text(p.content)), revisionCount, duplicateCount, optional(p.last_seen_at), reviewAfter, createdAt, updatedAt,
     );
     preserveObservationProvenance(db, p.sync_id, optional(p.superseded_by_sync_id));
     clearDeleteTombstoneForUpsert(db, SYNC_ENTITY.observation, p.sync_id);
@@ -230,12 +230,15 @@ function applyObservationUpsert(db, p) {
   if (!hasReviewAfter) reviewAfter = existing.review_after;
   if (goTrim(text(p.created_at)) === '') createdAt = existing.created_at;
   if (goTrim(text(p.updated_at)) === '') updatedAt = existing.updated_at;
+  // Una carga anterior a la organización no trae la clave: se conserva la local.
+  // Una que la trae (aunque sea vacía) manda, como el resto de campos.
+  const org = p.org === undefined || p.org === null ? existing.org : optional(p.org);
 
   db.run(
     `UPDATE observations
-     SET session_id = ?, type = ?, title = ?, content = ?, tool_name = ?, project = CAST(? AS TEXT), scope = ?, topic_key = ?, normalized_hash = ?, revision_count = ?, duplicate_count = ?, last_seen_at = ?, review_after = ?, created_at = ?, updated_at = ?, deleted_at = NULL
+     SET session_id = ?, type = ?, title = ?, content = ?, tool_name = ?, project = CAST(? AS TEXT), scope = ?, org = ?, topic_key = ?, normalized_hash = ?, revision_count = ?, duplicate_count = ?, last_seen_at = ?, review_after = ?, created_at = ?, updated_at = ?, deleted_at = NULL
      WHERE id = ?`,
-    p.session_id, text(p.type), text(p.title), text(p.content), optional(p.tool_name), optional(p.project), normalizeScope(p.scope), optional(p.topic_key),
+    p.session_id, text(p.type), text(p.title), text(p.content), optional(p.tool_name), optional(p.project), normalizeScope(p.scope), org ?? null, optional(p.topic_key),
     hashNormalized(text(p.content)), revisionCount, duplicateCount, lastSeenAt ?? null, reviewAfter, createdAt, updatedAt, existing.id,
   );
   preserveObservationProvenance(db, p.sync_id, optional(p.superseded_by_sync_id));

@@ -15,13 +15,13 @@ Convenciones comunes:
 Argumentos: `directory` y su alias `cwd`.
 
 1. `cwd = process.cwd()`; si `directory` (recortado) no es vacío se usa; si no, `cwd` (recortado) si no es vacío.
-2. Si hay proyecto fijado para el proceso (`processOverride(config.defaultProject, env).ok`): resuelve con `resolve({ mode: 'current', processOverride, env })`; un error se devuelve como resultado `{ source: 'process_override', error }`.
+2. Si hay proyecto fijado para el proceso (`processOverride(config.defaultProject, env).ok`): resuelve con `resolve({ mode: 'current', processOverride, env })`; un error se devuelve como resultado `{ source: 'process_override', error }`. El proyecto del proceso no lee `config.json`, así que la organización de `cwd` se añade aparte con `configuredOrg(ctx, cwd)` (solo inspección; 0.33.0).
 3. Si no: `detectProject(store, cwd, { requireExplicitHomeProject: true })` (detección con historial, exigiendo proyecto explícito en el directorio personal).
-4. Respuesta: **texto JSON** (no usa `result`): `{ project, project_source, project_path, cwd, available_projects, warning?, error_hint? }`, con `available_projects` `null` si no hay y `error_hint` = mensaje del error si lo hubo. Nunca es `isError`.
+4. Respuesta: **texto JSON** (no usa `result`): `{ project, project_source, project_path, cwd, available_projects, org?, warning?, error_hint? }` (`org` solo si el `config.json` del directorio la define), con `available_projects` `null` si no hay y `error_hint` = mensaje del error si lo hubo. Nunca es `isError`.
 
 ## `mem_list_projects`
 
-Sin argumentos. `{ projects: listProjectsWithStats(store), count }` en JSON ordenado (sin envelope de proyecto).
+Argumento opcional `org` (0.33.0; se recorta). `{ projects: listProjectsWithStats(store, org), count }` en JSON ordenado (sin envelope de proyecto); con `org` solo aparecen los proyectos con alguna observación de esa organización.
 
 ## `mem_suggest_topic_key`
 
@@ -55,13 +55,13 @@ Argumentos: `project`, `scope`, `max_bytes`, `compact`, `older_history`.
 
 ## `mem_search`
 
-Argumentos: `query`, `type`, `project`, `scope`, `match_mode`, `response_format`, `all_projects`, `limit` (por defecto 10).
+Argumentos: `query`, `type`, `project`, `scope`, `org` (filtro exacto, recortado; 0.33.0), `match_mode`, `response_format`, `all_projects`, `limit` (por defecto 10).
 
 Validaciones (error de uso): `match_mode` distinto de vacío/`all`/`any` → `invalid match_mode "<v>": must be "all" or "any"`; `response_format` distinto de vacío/`compact` → `invalid response_format "<v>": must be "compact"`.
 
 Proyecto: con `all_projects` el origen es `all_projects` y no hay proyecto; si no, `resolveReadProject`. El filtro es `''` si `scope === 'personal'` sin `project` explícito; si no, el proyecto normalizado. Se registra `recordToolCall`.
 
-Búsqueda: `searchObservationPreviews(store, query, { type, project, scope, limit, match_mode })`; si lanza → error de uso `Search error: <mensaje>. Try simpler keywords.`. Sin resultados → envelope con `No memories found for: "<consulta>"`. Relaciones: `searchPreviewRelations`.
+Búsqueda: `searchObservationPreviews(store, query, { type, project, scope, org, limit, match_mode })`; si lanza → error de uso `Search error: <mensaje>. Try simpler keywords.` (también con una consulta demasiado grande: `Search error: fts query too large: got <N> bytes; maximum is 65536 bytes; shorten the query and retry. Try simpler keywords.`). Sin resultados → envelope con `No memories found for: "<consulta>"`. Relaciones: `searchPreviewRelations`.
 
 **Formato compacto** (`response_format: "compact"`): `result` = `Found <n> memories.` + aviso; `results` = `compactSearchProjection(resultados, relaciones)` donde cada entrada con relaciones lleva `relations: relationsJson(...)`.
 
@@ -79,7 +79,7 @@ Búsqueda: `searchObservationPreviews(store, query, { type, project, scope, limi
 - `state` = `observationState(review_after)`; solo se muestra `needs_review`.
 - Líneas de relación (cuatro espacios de sangría), en este orden: primero las relaciones donde el resultado es **origen**: `supersedes: #<id> (<título>)` si la relación es `supersedes` y está `judged`; `conflicts: #<id> (<título>)` si es `conflicts_with` y `judged`; `conflict: contested by #<target_id> (pending)` si está `pending`. Después las de **destino**: `superseded_by: #<id> (<título>)` (`supersedes` + `judged`) o `conflict: contested by #<source_id> (pending)` (`pending`). El título es `deleted` si el lado falta o está vacío.
 - Si algún resultado estaba truncado se añade `---\nResults above are previews (300 chars). To read the full content of a specific memory, call mem_get_observation(id: <ID>).\n`, y al final el aviso de guardado.
-- `results` (estructurado): por resultado `{ id, sync_id, title, type, state, scope, pinned }` más `project`, `topic_key` (si no es vacío) y `review_after` cuando existen.
+- `results` (estructurado): por resultado `{ id, sync_id, title, type, state, scope, pinned }` más `project`, `topic_key` (si no es vacío), `org` y `review_after` cuando existen.
 
 ## `mem_search_prompts`
 

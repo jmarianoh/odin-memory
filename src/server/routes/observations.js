@@ -155,7 +155,10 @@ export function searchRoute(ctx) {
   if (matchMode !== '' && matchMode !== 'all' && matchMode !== 'any') {
     throw new HttpError(400, `invalid match_mode ${goQuote(matchMode)}: must be "all" or "any"`);
   }
-  const options = { type: query.get('type') ?? '', project: res.project ?? '', scope: query.get('scope') ?? '', limit: queryInt(query, 'limit', 10), match_mode: matchMode };
+  const options = {
+    type: query.get('type') ?? '', project: res.project ?? '', scope: query.get('scope') ?? '', org: goTrim(query.get('org') ?? ''),
+    limit: queryInt(query, 'limit', 10), match_mode: matchMode,
+  };
   try {
     if (responseFormat === 'compact') {
       const previews = searchObservationPreviews(ctx.store, text, options);
@@ -171,7 +174,8 @@ export function searchRoute(ctx) {
     const results = searchObservations(ctx.store, text, options);
     sendJson(ctx.res, 200, results.map((r) => ({ ...observationJson(r), rank: r.rank })));
   } catch (err) {
-    throw new HttpError(500, err.message);
+    // Una consulta demasiado grande es un error de quien llama, no del servidor.
+    throw new HttpError(err.code === 'fts_query_too_large' ? 400 : 500, err.message);
   }
 }
 

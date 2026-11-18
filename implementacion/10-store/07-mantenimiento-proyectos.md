@@ -30,7 +30,7 @@ Recorta cada fuente con `goTrim`, descarta las vacías, las iguales a `canonical
 
 ### Fusión
 
-- Un origen normalizado `n` es **fusionable** con el canónico `c` si `n === c` o, solo en modo explícito, si `n !== c` y quitando todos los `-` y `_` de ambos resulta lo mismo.
+- Un origen normalizado `n` es **fusionable** con el canónico `c` si `n === c` o, solo en modo explícito, si `n !== c` y quitando todos los `-`, `_` y espacios ASCII (U+0020) de ambos resulta lo mismo (0.33.0: `plugin obsidian` → `plugin-obsidian`). Ni el tabulador ni el espacio no separable cuentan como separador.
 - Las variantes de un origen son `[goTrim(origen)]` salvo que esté vacío, sea igual a `c` o no sea fusionable (entonces ninguna).
 
 `previewExplicitProjectMerge(store, source, canonical)` → `{ canonical, source, observations_updated, sessions_updated, prompts_updated, sync_identity_changes }` (en `readTransaction`):
@@ -40,7 +40,7 @@ Recorta cada fuente con `goTrim`, descarta las vacías, las iguales a `canonical
 
 `mergeProjects(store, sources, canonical)` (modo normal) y `mergeExplicitProjectVariants(store, sources, canonical)` (modo explícito) → `{ canonical, sources_merged, observations_updated, sessions_updated, prompts_updated }`:
 1. `canonical` normalizado: vacío → `canonical project name must not be empty`; `inbox` → `reserved inbox project cannot be a merge destination`.
-2. Cada origen se normaliza: vacío → `source project name must not be empty`; no fusionable → en modo explícito `source project "<origen>" must normalize to canonical project "<canonical>" or differ only by corresponding '-' and '_' separators`, en modo normal `source project "<origen>" must normalize to canonical project "<canonical>"`. Todos son `invalid_project_merge`. La validación ocurre antes de escribir.
+2. Cada origen se normaliza: vacío → `source project name must not be empty`; no fusionable → en modo explícito `source project "<origen>" must normalize to canonical project "<canonical>" or differ only by ASCII spaces, '-' and '_' separators`, en modo normal `source project "<origen>" must normalize to canonical project "<canonical>"`. Todos son `invalid_project_merge`. La validación ocurre antes de escribir.
 3. En `writeTransaction`, para cada origen sin repetir (por el texto de entrada):
    - En modo explícito: cuenta como en la vista previa (con `goTrim(origen)`); suma 0 → `source project "<nombre>" does not exist`. Guarda si hay identidad de sincronización (inscripción o mutaciones pendientes).
    - Si el origen es igual al canónico o no tiene variantes, pasa al siguiente.

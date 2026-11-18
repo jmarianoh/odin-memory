@@ -32,7 +32,7 @@ odin mcp [--tools=PROFILE] [--project NAME]
 Devuelve el texto de ayuda. **No se escribe a mano: se copia de `fuentes/src/cli/usage.js`**, que contiene la plantilla literal. Estructura:
 
 1. Primera línea: `odin v<versión> — Persistent memory for GitHub Copilot`, línea en blanco, `Usage:`, `  odin <command> [arguments]`, línea en blanco, `Commands:`.
-2. Una entrada por comando, en este orden: `mcp`, `search`, `save`, `delete` (observación, `session`, `prompt`, `project`), `timeline`, `context`, `stats`, `export`, `import`, `init`, `projects` (`list`, `merge`, `consolidate`, `prune`, `alias`), línea en blanco, `version`, `help`.
+2. Una entrada por comando, en este orden (desde 0.34.0, tras `serve` van `run`, `ps`, `stop`, `logs` y `restart`; `search`, `save` y `projects list` muestran `--org`): `mcp`, `search`, `save`, `delete` (observación, `session`, `prompt`, `project`), `timeline`, `context`, `stats`, `export`, `import`, `init`, `projects` (`list`, `merge`, `consolidate`, `prune`, `alias`), línea en blanco, `version`, `help`.
 3. `Environment:` con `ODIN_DATA_DIR`, `ODIN_PROJECT` y `ODIN_TIMEZONE`.
 4. `MCP Configuration (add to your agent's config):` seguido del JSON de ejemplo con `servers` → `odin-memory` → `{ "type": "stdio", "command": "odin", "args": ["mcp", "--tools=agent"] }`.
 

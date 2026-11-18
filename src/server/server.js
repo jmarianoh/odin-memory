@@ -7,6 +7,9 @@ import { storeSyncStatus } from './sync-status.js';
 import { ROUTES } from './routes/table.js';
 import { listenSecure, prepareSocket, removeOwnedSocket } from './unix-socket.js';
 
+/** Tamaño máximo de las cabeceras HTTP (incluida la línea de petición). */
+const MAX_HEADER_BYTES = 1 << 20;
+
 /** `path.Clean` de Go conservando la barra final: `//`, `.` y `..` se resuelven con una redirección. */
 export function cleanPath(path) {
   if (path === '') return '/';
@@ -31,6 +34,7 @@ export function cleanPath(path) {
  * @property {import('../store/store.js').Store} store
  * @property {NodeJS.ProcessEnv} env
  * @property {string} version
+ * @property {string} daemonToken testigo del demonio (vacío si no lo es)
  * @property {boolean} sessionOwned la petición ya se autenticó con el token privado de la sesión
  * @property {() => string} cwd
  * @property {(limit?: number) => Promise<string>} body
@@ -58,12 +62,14 @@ export class HttpServer {
    * @param {(project: string) => object} [options.syncStatus] por defecto, el estado local del almacén
    * @param {string} [options.defaultProject] proyecto del estado de sincronización cuando la petición no trae ninguno
    * @param {(address: import('node:net').AddressInfo | string) => void} [options.onReady] tras enlazar, antes de atender
+   * @param {string} [options.daemonToken] testigo del arranque de `odin run -d`; `/health` lo publica como `daemon_token`
    * @param {(message: string) => void} [options.log]
    */
   constructor(store, options = {}) {
     this.store = store;
     this.port = options.port ?? 7438;
     this.version = options.version ?? 'dev';
+    this.daemonToken = options.daemonToken ?? '';
     this.env = options.env ?? process.env;
     this.cwd = options.cwd ?? (() => process.cwd());
     this.socketPath = (options.socketPath ?? '').trim();
@@ -77,7 +83,9 @@ export class HttpServer {
     for (const route of ROUTES) {
       this.router.add(route.pattern, { handler: route.handler, auth: route.auth === true, configured: route.configured === true });
     }
-    this.http = createServer((req, res) => {
+    // Cabeceras de hasta 1 MiB (el tope por defecto de Go): una consulta de búsqueda en
+    // la URL llega entera a la validación del almacén, que la rechaza con 400 si excede.
+    this.http = createServer({ maxHeaderSize: MAX_HEADER_BYTES }, (req, res) => {
       this.#serve(req, res).catch((err) => this.#unexpected(res, err));
     });
     this.http.requestTimeout = 0;
@@ -132,7 +140,7 @@ export class HttpServer {
     let bodyPromise;
     /** @type {RequestContext} */
     const ctx = {
-      req, res, path: url.pathname, query: url.searchParams, params: found.params, store: this.store, env: this.env, version: this.version,
+      req, res, path: url.pathname, query: url.searchParams, params: found.params, store: this.store, env: this.env, version: this.version, daemonToken: this.daemonToken,
       sessionOwned: this.sessionOwnedToken !== '', cwd: this.cwd, syncStatus: this.syncStatus, llm: this.llm,
       body: (limit) => {
         bodyPromise ??= readBody(req, limit);
@@ -153,12 +161,13 @@ export class HttpServer {
   }
 
   /**
-   * Enlaza el listener y empieza a atender.
-   * @returns {Promise<{ address: import('node:net').AddressInfo | string, reused: boolean }>}
-   *   `reused`: otra instancia del mismo almacén ya posee el puerto (no es un error)
+   * Enlaza el listener y empieza a atender. Si otra instancia del mismo almacén ya
+   * posee el puerto, falla con código `port_owned`: un supervisor debe ver el fallo
+   * en lugar de un arranque limpio que entra en bucle.
+   * @returns {Promise<{ address: import('node:net').AddressInfo | string }>}
    */
   async listen() {
-    if (this.closed) return { address: '', reused: false };
+    if (this.closed) return { address: '' };
     let address;
     try {
       if (this.socketPath !== '') {
@@ -178,8 +187,7 @@ export class HttpServer {
     } catch (err) {
       if (err.code === 'EADDRINUSE' && this.sessionOwnedToken === '' && this.socketPath === '') {
         if (await this.#instanceOwnsPort()) {
-          this.log(`[odin] HTTP server did not bind on 127.0.0.1:${this.port}: an existing instance owns the port`);
-          return { address: `127.0.0.1:${this.port}`, reused: true };
+          throw Object.assign(new Error(`odin server: listen 127.0.0.1:${this.port}: an existing instance owns the port`), { code: 'port_owned' });
         }
         throw new Error(`odin server: listen 127.0.0.1:${this.port}: already owned by a different or legacy instance`);
       }
@@ -195,7 +203,7 @@ export class HttpServer {
       }
     }
     this.log(`[odin] HTTP server listening on ${typeof address === 'string' ? address : `127.0.0.1:${address.port}`}`);
-    return { address, reused: false };
+    return { address };
   }
 
   async #instanceOwnsPort() {

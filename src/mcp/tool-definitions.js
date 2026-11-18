@@ -401,7 +401,12 @@ export const TOOL_DEFINITIONS = Object.freeze([
     },
     "description": "List every project known to odin-memory, with per-project observation/session/prompt counts, ordered by observation count (same view as `odin projects list`). Use for cross-project discovery when the working directory matches no known project: pick the right project, then scope mem_search/mem_context to it. Returns a successful empty list when nothing is stored yet; a store failure returns a tool error.",
     "inputSchema": {
-      "properties": {},
+      "properties": {
+        "org": {
+          "description": "Filter by org — a free-text grouping axis orthogonal to scope. Omit to apply no org filter.",
+          "type": "string"
+        }
+      },
       "required": [],
       "type": "object"
     },
@@ -416,7 +421,7 @@ export const TOOL_DEFINITIONS = Object.freeze([
       "openWorldHint": false
     },
     "defer_loading": true,
-    "description": "Merge explicitly named project variants into one canonical name, including names differing only by '-' versus '_' at matching positions (e.g. 'foo-bar' to 'foo_bar'). Unrelated names are rejected. DESTRUCTIVE — moves all records from source names to the canonical name.",
+    "description": "Merge explicitly named project variants into one canonical name, including ASCII-space, '-' and '_' separator variants (e.g. 'foo bar' to 'foo-bar'). Unrelated names are rejected. DESTRUCTIVE — moves all records from source names to the canonical name.",
     "inputSchema": {
       "properties": {
         "from": {
@@ -521,6 +526,10 @@ export const TOOL_DEFINITIONS = Object.freeze([
         },
         "observation": {
           "description": "Backward-compatible alias for content. Prefer content for new clients.",
+          "type": "string"
+        },
+        "org": {
+          "description": "Optional org — a free-text grouping axis orthogonal to scope. Overrides the org inherited from .odin-memory/config.json for the current directory, if any.",
           "type": "string"
         },
         "project": {
@@ -631,6 +640,10 @@ export const TOOL_DEFINITIONS = Object.freeze([
         },
         "match_mode": {
           "description": "Token matching: \"all\" (default — every token must match, FTS5 AND) or \"any\" (any token matches — broader recall for multi-token queries). Any other value returns an error.",
+          "type": "string"
+        },
+        "org": {
+          "description": "Filter by org — a free-text grouping axis orthogonal to scope. Omit to apply no org filter.",
           "type": "string"
         },
         "project": {

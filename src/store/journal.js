@@ -117,7 +117,7 @@ export function backfillProjectSyncMutations(db, project, source = SYNC_SOURCE_L
 
   const ownedBy = 'ifnull(o.project, \'\') = ? OR (ifnull(o.project, \'\') = \'\' AND ifnull(s.project, \'\') = ?)';
   const live = db.all(
-    `SELECT o.sync_id, o.session_id, o.type, o.title, o.content, o.tool_name, o.project, o.scope, o.topic_key, o.revision_count, o.duplicate_count,
+    `SELECT o.sync_id, o.session_id, o.type, o.title, o.content, o.tool_name, o.project, o.scope, o.org, o.topic_key, o.revision_count, o.duplicate_count,
             o.last_seen_at, o.created_at, o.updated_at, o.superseded_by_sync_id
      FROM observations o LEFT JOIN sessions s ON s.id = o.session_id
      WHERE (${ownedBy}) AND o.deleted_at IS NULL AND ${notQueued('o.sync_id')} ORDER BY o.id ASC`,
@@ -187,7 +187,7 @@ export function backfillProjectSyncMutations(db, project, source = SYNC_SOURCE_L
   for (const row of relations) enqueue(SYNC_ENTITY.relation, row.sync_id, SYNC_OP_UPSERT, { ...row }, row.project, row.session_id ?? '');
 }
 
-const OPTIONAL_OBSERVATION_FIELDS = ['tool_name', 'project', 'topic_key', 'last_seen_at', 'review_after', 'superseded_by_sync_id'];
+const OPTIONAL_OBSERVATION_FIELDS = ['tool_name', 'project', 'org', 'topic_key', 'last_seen_at', 'review_after', 'superseded_by_sync_id'];
 
 /** Copia sin las claves indicadas cuando valen `null` (los opcionales ausentes no viajan). */
 function withoutNulls(row, keys) {

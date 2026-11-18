@@ -93,17 +93,17 @@ export function countOrphanedPendingRelations(db) {
 const MUTATION_COLUMNS = `seq, target_key, entity, entity_key, op, payload, source, project, occurred_at, acked_at, disposition,
   ifnull(disposition_reason, '') AS disposition_reason, ifnull(disposition_evidence, '') AS disposition_evidence, disposition_at`;
 
-/** Mutaciones pendientes del objetivo `cloud`, sin filtrar por inscripción. */
+/**
+ * Mutaciones pendientes del objetivo `cloud`, sin filtrar por inscripción. Con
+ * proyecto, se comparan los dueños normalizados: una columna con espacios (` demo `)
+ * pertenece al alcance `demo`.
+ */
 export function listPendingProjectMutations(store, project = '', db = store.db) {
   const name = normalized(project);
-  let sql = `SELECT ${MUTATION_COLUMNS} FROM sync_mutations WHERE target_key = ? AND acked_at IS NULL`;
-  const params = [DEFAULT_SYNC_TARGET_KEY];
-  if (name !== '') {
-    sql += ' AND project = ?';
-    params.push(name);
-  }
-  sql += ' ORDER BY seq ASC';
-  return db.all(sql, ...params).map((m) => ({ ...m, seq: Number(m.seq), acked_at: m.acked_at ?? null, disposition_at: m.disposition_at ?? null }));
+  return db
+    .all(`SELECT ${MUTATION_COLUMNS} FROM sync_mutations WHERE target_key = ? AND acked_at IS NULL ORDER BY seq ASC`, DEFAULT_SYNC_TARGET_KEY)
+    .filter((m) => name === '' || normalized(m.project) === name)
+    .map((m) => ({ ...m, seq: Number(m.seq), acked_at: m.acked_at ?? null, disposition_at: m.disposition_at ?? null }));
 }
 
 /**

@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { StoreError } from './errors.js';
 
 // Espacio según Go (`unicode.IsSpace`): ASCII, U+0085, U+00A0 y categorías Zs/Zl/Zp.
 // No incluye U+FEFF, que `\s` de JavaScript sí trata como espacio.
@@ -166,6 +167,41 @@ export function searchTerms(query) {
   return goFields(query)
     .map((w) => w.replace(/^"+|"+$/g, ''))
     .filter((w) => w !== '');
+}
+
+/** Tamaño máximo (bytes UTF-8) de una consulta de texto. */
+export const MAX_FTS_QUERY_BYTES = 65_536;
+/**
+ * Términos máximos de una consulta que cae a LIKE (algún término corto). Deja margen
+ * bajo los fallos observados de SQLite con filtros (a partir de unos 990 términos).
+ */
+export const MAX_FTS_SHORT_TERM_QUERY_TERMS = 768;
+
+/**
+ * Rechaza una consulta de texto demasiado grande antes de tokenizarla.
+ * @param {string} query
+ * @throws {StoreError} `fts_query_too_large`
+ */
+export function validateFtsQueryLength(query) {
+  const bytes = byteLength(query ?? '');
+  if (bytes > MAX_FTS_QUERY_BYTES) {
+    throw new StoreError('fts_query_too_large', `fts query too large: got ${bytes} bytes; maximum is ${MAX_FTS_QUERY_BYTES} bytes; shorten the query and retry`);
+  }
+}
+
+/**
+ * Acota la complejidad de una consulta con términos cortos (ruta LIKE).
+ * @param {string} query
+ * @throws {StoreError} `fts_query_too_large`
+ */
+export function validateShortTermFtsQuery(query) {
+  const terms = searchTerms(query).length;
+  if (terms > MAX_FTS_SHORT_TERM_QUERY_TERMS) {
+    throw new StoreError(
+      'fts_query_too_large',
+      `fts query too large: got ${terms} terms; maximum is ${MAX_FTS_SHORT_TERM_QUERY_TERMS} terms for short-term search; shorten the query and retry`,
+    );
+  }
 }
 
 /** true si algún término tiene menos de 3 caracteres (el índice trigram no lo cubre). */

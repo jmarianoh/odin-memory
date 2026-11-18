@@ -37,6 +37,6 @@ test('las columnas de observations conservan el orden del contrato', (t) => {
     'id', 'sync_id', 'session_id', 'type', 'title', 'content', 'tool_name', 'project', 'scope',
     'topic_key', 'normalized_hash', 'revision_count', 'duplicate_count', 'last_seen_at', 'pinned',
     'created_at', 'updated_at', 'deleted_at', 'review_after', 'superseded_by_sync_id', 'expires_at',
-    'embedding', 'embedding_model', 'embedding_created_at',
+    'embedding', 'embedding_model', 'embedding_created_at', 'org',
   ]);
 });

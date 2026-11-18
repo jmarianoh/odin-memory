@@ -11,15 +11,20 @@ import {
   SYNC_INBOX_TARGET_KEY,
   SYNC_LIFECYCLE_IDLE,
   SYNC_LIFECYCLE_INBOX,
+  POST_COLUMN_INDEXES,
   TABLES_AND_INDEXES,
 } from './schema.js';
 
 /**
  * Columnas añadidas después del esquema inicial, en orden. Cada entrada se aplica
- * con `addColumnIfNotExists`. Vacía mientras `SCHEMA_VERSION` siga en 1.
+ * con `addColumnIfNotExists` (no suben `SCHEMA_VERSION`). La tabla recién creada
+ * ya las declara; aquí solo llegan las bases anteriores.
  * @type {{ table: string, column: string, definition: string }[]}
  */
-export const COLUMN_MIGRATIONS = [];
+export const COLUMN_MIGRATIONS = [
+  // Eje de agrupación por organización, ortogonal al ámbito (0.33.0).
+  { table: 'observations', column: 'org', definition: 'TEXT' },
+];
 
 /** Espera máxima (ms) por el bloqueo de escritura durante la migración. */
 const MIGRATION_BUSY_TIMEOUT_MS = 60_000;
@@ -144,6 +149,7 @@ export function migrate(db) {
   for (const { table, column, definition } of COLUMN_MIGRATIONS) {
     addColumnIfNotExists(db, table, column, definition);
   }
+  db.exec(POST_COLUMN_INDEXES);
   backfillLegacySessionOwnershipModes(db);
   migrateFts(db);
   db.run(

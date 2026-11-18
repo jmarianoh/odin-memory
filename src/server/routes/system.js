@@ -15,13 +15,17 @@ export function healthRoute(ctx) {
   } catch {
     throw new HttpError(500, 'health check failed');
   }
-  sendJson(ctx.res, 200, {
+  const body = {
     status: 'ok',
     service: SERVICE_NAME,
     version: ctx.version,
     instance_id: ctx.store.instanceId,
     capabilities: { isolated_session_registration: true, root_session_resume: true, runtime_session_resolution: true },
-  });
+  };
+  // Solo un demonio de `odin run -d` publica su testigo: quien lee el archivo de PID
+  // confirma con él que el PID sigue siendo ese demonio antes de enviarle una señal.
+  if (ctx.daemonToken) body.daemon_token = ctx.daemonToken;
+  sendJson(ctx.res, 200, body);
 }
 
 /** Enlaces de cada operación de agente a las rutas HTTP que la atienden. */

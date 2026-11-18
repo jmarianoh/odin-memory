@@ -20,15 +20,16 @@ Constantes: pesos `bm25` título 5.0, contenido 1.0, topic_key 3.0; refuerzos `P
 
 ### Opciones (`SearchOptions`)
 
-`{ type, project, scope, limit, match_mode }`. `match_mode` admite `''`/`undefined`, `all` o `any`; otro valor → `StoreError('invalid_match_mode', 'invalid match_mode "<valor>": must be "all" or "any"')`. `project` se normaliza (`normalizeProject`). `limit` es `10` si no es positivo y nunca supera `settings.maxSearchResults`.
+`{ type, project, scope, org, limit, match_mode }`. `org` se recorta (`normalizeOrg`) y, si no queda vacía, filtra por igualdad exacta (`AND o.org = ?`) en la coincidencia directa, en LIKE y en FTS. `match_mode` admite `''`/`undefined`, `all` o `any`; otro valor → `StoreError('invalid_match_mode', 'invalid match_mode "<valor>": must be "all" or "any"')`. `project` se normaliza (`normalizeProject`). `limit` es `10` si no es positivo y nunca supera `settings.maxSearchResults`.
 
 ### `searchObservations(store, query, opts)` y `searchObservationPreviews(store, query, opts)`
 
-Devuelven un arreglo de resultados; cada uno es la fila (con `pinned` booleano) más `rank`. Las vistas previas llevan `id, sync_id, type, title, preview, truncated, project, topic_key, scope, review_after, pinned, created_at, rank` (sin `content`); `preview = substr(content, 1, 300)` y `truncated = length(content) > 300` (booleano). Las completas llevan las columnas de `SELECT_COLUMNS` de observaciones, con `rank`. Ambas siguen el mismo algoritmo:
+Devuelven un arreglo de resultados; cada uno es la fila (con `pinned` booleano) más `rank`. Las vistas previas llevan `id, sync_id, type, title, preview, truncated, project, topic_key, scope, org, review_after, pinned, created_at, rank` (sin `content`; `org` se omite cuando es nula, como en `toObservation`); `preview = substr(content, 1, 300)` y `truncated = length(content) > 300` (booleano). Las completas llevan las columnas de `SELECT_COLUMNS` de observaciones, con `rank`. Ambas siguen el mismo algoritmo:
 
-1. **Coincidencia directa por topic_key.** Si `query` contiene `/`: `SELECT <columnas> FROM observations o WHERE o.topic_key = ? AND o.deleted_at IS NULL` con la consulta **tal cual** (sin normalizar), más los filtros `AND o.type = ?`, `AND LOWER(o.project) = ?` y `AND o.scope = ?` (ámbito normalizado) si se indicaron, `ORDER BY o.updated_at DESC LIMIT ?`. Cada fila entra con `rank = -1000`. Un error en esta consulta se ignora.
+0. **Topes de la consulta.** Tras validar `match_mode`, `validateFtsQueryLength(query)` (más de 65536 bytes → `fts_query_too_large`). La ruta LIKE aplica además `validateShortTermFtsQuery(query)` (más de 768 términos) antes de construir el SQL; la ruta FTS no tiene tope de términos.
+1. **Coincidencia directa por topic_key.** Si `query` contiene `/`: `SELECT <columnas> FROM observations o WHERE o.topic_key = ? AND o.deleted_at IS NULL` con la consulta **tal cual** (sin normalizar), más los filtros `AND o.type = ?`, `AND LOWER(o.project) = ?`, `AND o.scope = ?` (ámbito normalizado) y `AND o.org = ?` si se indicaron, `ORDER BY o.updated_at DESC LIMIT ?`. Cada fila entra con `rank = -1000`. Un error en esta consulta se ignora.
 2. **Consulta principal.**
-   - Si `hasShortFtsTerm(query)`: **LIKE**. Para cada término, un grupo `(o.title LIKE ? ESCAPE '\' OR o.content LIKE ? ESCAPE '\' OR o.tool_name LIKE ? ESCAPE '\' OR o.type LIKE ? ESCAPE '\' OR o.project LIKE ? ESCAPE '\' OR o.topic_key LIKE ? ESCAPE '\')` con el patrón `%<escapeLike(término)>%` repetido 6 veces. Los grupos se unen con `AND` (o `OR` si `match_mode = 'any'`). Filtros `AND o.type = ?`, `AND LOWER(o.project) = ?`, `AND o.scope = ?`. Columna `0.0 AS rank`. `ORDER BY datetime(o.updated_at) DESC, o.id DESC LIMIT ?`.
+   - Si `hasShortFtsTerm(query)`: **LIKE**. Para cada término, un grupo `(o.title LIKE ? ESCAPE '\' OR o.content LIKE ? ESCAPE '\' OR o.tool_name LIKE ? ESCAPE '\' OR o.type LIKE ? ESCAPE '\' OR o.project LIKE ? ESCAPE '\' OR o.topic_key LIKE ? ESCAPE '\')` con el patrón `%<escapeLike(término)>%` repetido 6 veces. Los grupos se unen con `AND` (o `OR` si `match_mode = 'any'`). Filtros `AND o.type = ?`, `AND LOWER(o.project) = ?`, `AND o.scope = ?`, `AND o.org = ?`. Columna `0.0 AS rank`. `ORDER BY datetime(o.updated_at) DESC, o.id DESC LIMIT ?`.
    - Si no: **FTS**. Expresión = `sanitizeFtsCandidates(query)` si `match_mode = 'any'`, o `sanitizeFts(query)` en otro caso. Con `rawRank = bm25(observations_fts, 5.0, 1.0, 0.0, 0.0, 0.0, 3.0)`:
      ```sql
      SELECT <columnas>, <rawRank> AS rank
@@ -71,7 +72,7 @@ Columnas de prompt: `id, sync_id (''), session_id, content, project (''), create
   5. Con bandeja y 0 filas afectadas: devuelve `{ id: <existente>, inserted: false }`.
   6. Si no: lee `created_at`, borra `prompt_tombstones WHERE sync_id = <nuevo>`, anota el prompt en el diario y devuelve `{ id, inserted: true }`.
 - `recentPrompts(store, project = '', limit = 20)`: proyecto normalizado; `SELECT <cols> FROM user_prompts [WHERE project = ?] ORDER BY created_at DESC LIMIT ?`.
-- `searchPrompts(store, query, project = '', limit = 10)`: el proyecto **no** se normaliza y el filtro es exacto.
+- `searchPrompts(store, query, project = '', limit = 10)`: el proyecto **no** se normaliza y el filtro es exacto. Aplica los mismos topes que la búsqueda de observaciones: `validateFtsQueryLength` siempre y `validateShortTermFtsQuery` en la ruta LIKE.
   - Con término corto: `SELECT p.id, ifnull(p.sync_id,'') sync_id, p.session_id, p.content, ifnull(p.project,'') project, p.created_at FROM user_prompts p WHERE (<por término: (p.content LIKE ? ESCAPE '\' OR p.project LIKE ? ESCAPE '\')> unidos con AND) [AND p.project = ?] ORDER BY p.created_at DESC, p.id DESC LIMIT ?`.
   - Si no: `… FROM prompts_fts fts CROSS JOIN user_prompts p ON p.id = fts.rowid WHERE prompts_fts MATCH ? [AND p.project = ?] ORDER BY fts.rank LIMIT ?` con `sanitizeFts(query)`.
   - Los errores de SQLite se relanzan como `Error('search prompts: <mensaje>')`.
@@ -91,3 +92,4 @@ npm run check:clean-room
 ## Ampliaciones posteriores
 
 - `addPrompt` acepta la evidencia de procedencia; `addPromptIfMissing` y `capturePromptForSave` están en `09-procedencia.md`.
+- `compactSearchProjection` añade `org` (tras `topic_key`) solo cuando el resultado la tiene (0.33.0).

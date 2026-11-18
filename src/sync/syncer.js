@@ -190,13 +190,13 @@ export class Syncer {
     const historicalPrompts = new Set();
     const history = await this.#exportedChunkKeys(manifest, historicalPrompts);
     const localDeletes = exportLocalDeleteTombstones(this.store, name);
-    const { reviewDates, exportedClears } = await this.#exportedReviewState(manifest);
+    const { reviewDates, exportedClears, observationUpdates } = await this.#exportedObservationState(manifest);
 
     const chunk = this.#filterNewData(data, lastChunkTime);
     chunk.incremental = lastChunkTime !== '';
     // La historia de identidades de prompt (borrados incluidos) manda sobre la fecha.
     chunk.prompts = includePrompts ? data.prompts.filter((p) => !historicalPrompts.has(p.sync_id)) : [];
-    chunk.observations = filterObservationsForExport(data.observations, history.historicalObservations, lastChunkTime);
+    chunk.observations = filterObservationsForExport(data.observations, history.historicalObservations, lastChunkTime, observationUpdates);
     const selected = new Set(chunk.observations.map((o) => o.sync_id));
     for (const o of data.observations) {
       const prior = reviewDates.get(o.sync_id);
@@ -442,23 +442,40 @@ export class Syncer {
     return out;
   }
 
-  async #exportedReviewState(manifest) {
+  /**
+   * Estado exportado de las observaciones, en orden de reproducción: la fecha de
+   * revisión (un campo ausente conserva lo anterior, pero no fija fecha ni resucita
+   * un borrado) y, por observación, la versión exportada más nueva, independiente de
+   * los chunks que no la tocan.
+   */
+  async #exportedObservationState(manifest) {
     const reviewDates = new Map();
     const exportedClears = new Set();
+    /** @type {Map<string, string>} sync_id → versión exportada ('' = sin fecha legible) */
+    const observationUpdates = new Map();
     for (const chunk of await this.#chunks(manifest)) {
       for (const receipt of chunk.review_clears) exportedClears.add(receipt);
       for (const mutation of buildImportMutations(chunk)) {
         if (mutation.entity !== SYNC_ENTITY.observation) continue;
         if (mutation.op === SYNC_OP_DELETE) {
           reviewDates.set(mutation.entity_key, { date: null, deleted: true });
+          // Un borrado fija un suelo que una carga posterior más vieja no puede bajar.
+          // Vacío = lápida antigua: se conserva el corte global de la marca.
+          observationUpdates.set(mutation.entity_key, exportedObservationTime(mutation.occurred_at));
           continue;
         }
         const fields = decodeSyncPayload(mutation.payload);
+        // Una instantánea antigua solo de identidad prueba presencia, no una revisión:
+        // sus fechas no son un requisito de formato adicional.
+        const updated = exportedObservationTime(fields.updated_at);
+        const created = exportedObservationTime(fields.created_at);
+        const version = created > updated ? created : updated;
+        if (version > (observationUpdates.get(fields.sync_id) ?? '')) observationUpdates.set(fields.sync_id, version);
         if (Object.hasOwn(fields, 'review_after')) reviewDates.set(fields.sync_id, { date: fields.review_after, deleted: false });
         else if (reviewDates.get(fields.sync_id)?.deleted) reviewDates.delete(fields.sync_id);
       }
     }
-    return { reviewDates, exportedClears };
+    return { reviewDates, exportedClears, observationUpdates };
   }
 
   async #exportedChunkKeys(manifest, promptHistory) {
@@ -778,11 +795,66 @@ export class Syncer {
 
 // ─── Funciones puras de la exportación ───────────────────────────────────────
 
-/** Observaciones nuevas: las que ningún chunk conocía, o creadas o modificadas desde el último chunk. */
-export function filterObservationsForExport(observations, historical, lastChunkTime) {
+/**
+ * Observaciones nuevas: las que ningún chunk conocía, o creadas o modificadas después
+ * de su propia versión exportada (`updates`). Sin versión conocida, el corte es la
+ * fecha del último chunk; una presente sin versión legible se exporta una vez más
+ * (la presencia no prueba que esa edición viajara).
+ * @param {object[]} observations
+ * @param {Set<string>} historical sync_id presentes en algún chunk
+ * @param {string} lastChunkTime
+ * @param {Map<string, string>} [updates] sync_id → versión exportada ('' = sin fecha legible)
+ */
+export function filterObservationsForExport(observations, historical, lastChunkTime, updates = new Map()) {
   if (lastChunkTime === '') return observations;
   const cutoff = normalizeTime(lastChunkTime);
-  return observations.filter((o) => !historical.has(o.sync_id) || normalizeTime(o.created_at) > cutoff || normalizeTime(o.updated_at) > cutoff);
+  return observations.filter((o) => {
+    const present = historical.has(o.sync_id);
+    let observationCutoff = cutoff;
+    if (updates.has(o.sync_id)) {
+      const updated = updates.get(o.sync_id);
+      if (updated !== '') observationCutoff = normalizeTime(updated);
+    } else if (present) {
+      return true;
+    }
+    return !present || normalizeTime(o.created_at) > observationCutoff || normalizeTime(o.updated_at) > observationCutoff;
+  });
+}
+
+const OBSERVATION_TIME_RFC3339 = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
+const OBSERVATION_TIME_SQLITE = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})(\.\d{1,9})?$/;
+
+/**
+ * Versión exportada de una fecha: RFC 3339 (con o sin fracción) o `YYYY-MM-DD HH:MM:SS[.f]`
+ * (UTC), como `YYYY-MM-DD HH:MM:SS.fffffffff` en UTC. Solo una fecha legible establece una
+ * versión conocida; cualquier otra cosa devuelve `''`.
+ * @param {unknown} value
+ * @returns {string}
+ */
+export function exportedObservationTime(value) {
+  if (typeof value !== 'string') return '';
+  const trimmed = goTrim(value);
+  let m = OBSERVATION_TIME_RFC3339.exec(trimmed);
+  let offsetMinutes = 0;
+  if (m) {
+    if (m[8] !== 'Z') {
+      const hours = Number(m[8].slice(1, 3));
+      const minutes = Number(m[8].slice(4, 6));
+      if (hours > 23 || minutes > 59) return '';
+      offsetMinutes = (m[8][0] === '-' ? -1 : 1) * (hours * 60 + minutes);
+    }
+  } else {
+    m = OBSERVATION_TIME_SQLITE.exec(trimmed);
+    if (!m) return '';
+  }
+  const [year, month, day, hour, minute, second] = m.slice(1, 7).map(Number);
+  const local = new Date(Date.UTC(year, month - 1, day, hour, minute, second));
+  local.setUTCFullYear(year); // los años 0–99 no se reinterpretan como 19xx
+  if (local.getUTCMonth() !== month - 1 || local.getUTCDate() !== day || hour > 23 || minute > 59 || second > 59) return '';
+  const utc = new Date(local.getTime() - offsetMinutes * 60_000);
+  const date = `${String(utc.getUTCFullYear()).padStart(4, '0')}-${String(utc.getUTCMonth() + 1).padStart(2, '0')}-${String(utc.getUTCDate()).padStart(2, '0')}`;
+  const time = `${String(utc.getUTCHours()).padStart(2, '0')}:${String(utc.getUTCMinutes()).padStart(2, '0')}:${String(utc.getUTCSeconds()).padStart(2, '0')}`;
+  return `${date} ${time}.${(m[7] ?? '').slice(1).padEnd(9, '0').slice(0, 9)}`;
 }
 
 /** Añade al chunk las sesiones de las que cuelgan sus observaciones y prompts. */
@@ -828,6 +900,8 @@ function synthesizeObservationMutation(o) {
     scope: o.scope, topic_key: o.topic_key ?? null, revision_count: o.revision_count, duplicate_count: o.duplicate_count, last_seen_at: o.last_seen_at ?? null,
     created_at: o.created_at, updated_at: o.updated_at, deleted: o.deleted_at != null, deleted_at: o.deleted_at ?? null, hard_delete: false,
   };
+  // Como la fecha de revisión: un chunk sin organización no borra la local.
+  if (o.org != null) fields.org = o.org;
   if (o.review_after != null) fields.review_after = o.review_after;
   if (o.superseded_by_sync_id != null) fields.superseded_by_sync_id = o.superseded_by_sync_id;
   return [newMutation({ entity: SYNC_ENTITY.observation, entity_key: goTrim(o.sync_id), op: o.deleted_at != null ? SYNC_OP_DELETE : SYNC_OP_UPSERT, payload: JSON.stringify(fields) })];

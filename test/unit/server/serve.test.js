@@ -129,16 +129,13 @@ test('un directorio padre escribible por otros impide enlazar el socket', async 
   await assert.rejects(server.listen(), /writable by an untrusted user/);
 });
 
-test('con el puerto ocupado: la misma instancia lo reutiliza y otra falla', async (t) => {
+test('con el puerto ocupado: tanto la misma instancia como otra fallan, con motivos distintos', async (t) => {
   const store = openTempStore(t);
   const first = new HttpServer(store, { port: 0, log: () => {} });
   const { address } = await first.listen();
   t.after(() => first.shutdown(100));
-  const logs = [];
-  const same = new HttpServer(store, { port: address.port, log: (m) => logs.push(m) });
-  const reused = await same.listen();
-  assert.equal(reused.reused, true);
-  assert.match(logs.join('\n'), /an existing instance owns the port/);
+  const same = new HttpServer(store, { port: address.port, log: () => {} });
+  await assert.rejects(same.listen(), (err) => err.code === 'port_owned' && err.message === `odin server: listen 127.0.0.1:${address.port}: an existing instance owns the port`);
   const other = new HttpServer(openTempStore(t), { port: address.port, log: () => {} });
   await assert.rejects(other.listen(), /already owned by a different or legacy instance/);
 });

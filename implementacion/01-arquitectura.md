@@ -31,6 +31,7 @@
 | `tui/` | Interfaz de terminal |
 | `cloud/` | Servidor, store Postgres, autenticación, dashboard y autosync |
 | `cli/` | Un módulo por comando |
+| `daemon/` | Primitivas del demonio de `odin run -d`: archivo de PID, sonda de `/health`, log, bloqueo de arranque (0.34.0) |
 | `version/` | Versión del producto y comprobación de runtime |
 | `timeutil/` | Marcas de tiempo (`now`, `sqliteDatetime`) y espera síncrona |
 | `runtime/` | Ajustes del proceso (silenciar la advertencia experimental de SQLite) |
@@ -40,4 +41,5 @@
 - `store/` no importa `mcp/`, `server/`, `cli/` ni `tui/`.
 - `mcp/`, `server/` y `cli/` consumen `store/` y `project/`; nunca se importan entre sí.
 - `cloud/` depende de `store/` y `sync/`; `store/` no conoce `cloud/`.
+- `daemon/` no depende de `store/` ni de `server/`: los verbos del demonio inspeccionan su estado sin abrir la base. Lo consumen `cli/` (verbos y modo hijo de `serve`).
 - Ningún módulo lee `process.env` directamente salvo `cli/` y `bin/`: la configuración se pasa por parámetro.

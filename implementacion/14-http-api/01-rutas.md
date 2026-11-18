@@ -9,7 +9,7 @@ Las rutas con **id** forman el *contrato de runtime* (`GET /runtime-contract`); 
 | Ruta | Respuesta |
 |---|---|
 | `GET /compatibility` (`auth`) | `activeCompatibility(store)` con `Cache-Control: no-store` |
-| `GET /health` | `200 {"status":"ok","service":"odin-memory","version":<VERSION>,"instance_id":<id del almacén>,"capabilities":{"isolated_session_registration":true,"root_session_resume":true,"runtime_session_resolution":true}}`. Si leer las estadísticas falla: `500 health check failed` |
+| `GET /health` | `200 {"status":"ok","service":"odin-memory","version":<VERSION>,"instance_id":<id del almacén>,"capabilities":{"isolated_session_registration":true,"root_session_resume":true,"runtime_session_resolution":true}}`; un demonio de `odin run -d` añade al final `"daemon_token":<testigo del arranque>` (0.34.0; nunca en otro servidor). Si leer las estadísticas falla: `500 health check failed` |
 | `GET /runtime-contract` | El contrato (abajo) más `instance_id` |
 | `GET /sync/status` | Estado de sincronización del proyecto (ver `02-servidor-y-serve.md`). Con `all_projects` verdadero: `400 unsupported_project_scope` («all_projects is not supported for sync status») |
 
@@ -54,8 +54,8 @@ Las rutas con **id** forman el *contrato de runtime* (`GET /runtime-contract`); 
 
 | Ruta (id) | Detalle |
 |---|---|
-| `GET /search` (`search`) | `?q=` obligatorio; `?type=`, `?scope=`, `?limit=` (10), `?match_mode=all\|any`, `?response_format=compact`. Sin formato: lista de observaciones con `rank`. `compact`: `{"result":"Found N memories."\|"No memories found for: \"q\"","results":[…proyección compacta, con relaciones]}`. Errores: `400 q parameter is required`, `400 invalid match_mode "x": must be "all" or "any"`, `400 invalid response_format "x": must be "compact"` |
-| `GET /prompts/search` (`prompt-search`) | `?q=` obligatorio, `?limit=` (10). Lista de prompts |
+| `GET /search` (`search`) | `?q=` obligatorio; `?type=`, `?scope=`, `?org=` (recortada; filtro exacto, 0.33.0), `?limit=` (10), `?match_mode=all\|any`, `?response_format=compact`. Sin formato: lista de observaciones con `rank`. `compact`: `{"result":"Found N memories."\|"No memories found for: \"q\"","results":[…proyección compacta, con relaciones]}`. Errores: `400 q parameter is required`, `400 invalid match_mode "x": must be "all" or "any"`, `400 invalid response_format "x": must be "compact"`; una consulta de más de 65536 bytes, o de más de 768 términos con alguno corto, es `400` con el mensaje `fts query too large: …; shorten the query and retry` (en los dos formatos; 0.33.0). Cualquier otro fallo de la búsqueda sigue siendo `500` |
+| `GET /prompts/search` (`prompt-search`) | `?q=` obligatorio, `?limit=` (10). Lista de prompts. Una consulta demasiado grande es `400` como en `/search` |
 | `GET /prompts/recent` | `?limit=` (20) |
 | `GET /timeline` (`timeline`) | `?observation_id=` obligatorio; `?before=`, `?after=` (5). `{"focus","before","after","session_info","total_in_range"}` (las entradas de `before`/`after` llevan `is_focus`). `404 observation not found`; `404 observation not found in resolved project` |
 | `GET /review` (`review-list`) | `?limit=` (10). `{"observations":[{id,sync_id,title,type,state,project?,review_after?}],"count"}` |
@@ -63,8 +63,8 @@ Las rutas con **id** forman el *contrato de runtime* (`GET /runtime-contract`); 
 | `GET /context` (`context`) | `?scope=`, `?observations=`, `?prompts=`, `?sessions=`, `?pinned=` (0 = por defecto, negativo = omitir la sección, positivo ≤ 500), `?compact=`, `?older_history=`, `?max_bytes=` (dígitos con `+` opcional, ≤ 65536; lo no numérico = 0). `{"context":<texto>}` |
 | `GET /context/compaction` (`compaction-context`) | `?session_id=` obligatorio (`400`); `404 session not found` |
 | `GET /stats` (`stats`) | Estadísticas del proyecto, o globales con `all_projects`. `500 stats unavailable` |
-| `GET /projects` (`projects`) | `{"projects":[{name,observation_count,session_count,prompt_count,directories}],"count"}` |
-| `GET /project/current` (`current-project`) | `?cwd=` (por defecto el del proceso). `{"project","project_source","project_path","cwd","available_projects"}` (+`warning`, `error_hint`). Con directorio ambiguo responde `200` con los datos parciales |
+| `GET /projects` (`projects`) | `?org=` (recortada; 0.33.0). `{"projects":[{name,observation_count,session_count,prompt_count,directories}],"count"}`; con `org` solo los proyectos con alguna observación de esa organización |
+| `GET /project/current` (`current-project`) | `?cwd=` (por defecto el del proceso). `{"project","project_source","project_path","cwd","available_projects"}` (+`org`, `warning`, `error_hint`). `org` sale de la detección cuando el origen es `config`; con proyecto de proceso (`process_override`), que no lee `config.json`, se lee aparte con `inspectProject(store, cwd)` (solo inspección; 0.33.0). Con directorio ambiguo responde `200` con los datos parciales |
 
 ## Prompts
 

@@ -70,7 +70,7 @@ test('fallos de red, de estado y de formato', async () => {
 
 test('qué comandos comprueban si hay versión nueva', () => {
   assert.equal(shouldCheckForUpdates([]), false);
-  for (const command of ['mcp', 'serve', 'protocol-mode', 'tui', 'doctor', 'version', '--version', '-v', 'help', '--help', '-h', 'init', 'hook', 'test', ' DOCTOR ']) assert.equal(shouldCheckForUpdates([command]), false, command);
+  for (const command of ['mcp', 'serve', 'run', 'ps', 'stop', 'logs', 'restart', 'protocol-mode', 'tui', 'doctor', 'version', '--version', '-v', 'help', '--help', '-h', 'init', 'hook', 'test', ' DOCTOR ']) assert.equal(shouldCheckForUpdates([command]), false, command);
   for (const command of ['search', 'sync', 'stats', 'projects', 'conflicts']) assert.equal(shouldCheckForUpdates([command]), true, command);
   assert.equal(shouldCheckForUpdates(['cloud']), true);
   assert.equal(shouldCheckForUpdates(['cloud', 'status']), true);

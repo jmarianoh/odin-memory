@@ -1,3 +1,4 @@
+import { ENV_RUN_READY_FILE, ENV_RUN_READY_TOKEN, writeRunReadiness } from '../../daemon/index.js';
 import { buildStorePrompt, newRunner } from '../../llm/index.js';
 import { HttpServer } from '../../server/index.js';
 import { DatabaseGenerationChangedError } from '../../store/errors.js';
@@ -80,6 +81,19 @@ export async function cmdServe(cli, config) {
   } catch (err) {
     return fatal(cli, err);
   }
+  return serveWith(cli, config, options);
+}
+
+/**
+ * Cuerpo común de `odin serve` y de `odin run` en primer plano: almacén, servidor,
+ * sincronización automática y señales. Como hijo de `odin run -d` (variables
+ * `ODIN_RUN_READY_FILE`/`ODIN_RUN_READY_TOKEN`), publica el archivo de PID y el aviso
+ * de disponibilidad al enlazar, y `/health` anuncia el testigo del arranque.
+ * @param {import('../runtime.js').Cli} cli
+ * @param {{ dataDir: string }} config
+ * @param {{ sessionOwned: boolean, port: number, socketPath: string }} options
+ */
+export async function serveWith(cli, config, options) {
   const hooks = cli.serve ?? {};
   const input = hooks.input ?? process.stdin;
   const processRef = hooks.processRef ?? process;
@@ -111,6 +125,10 @@ export async function cmdServe(cli, config) {
     return;
   }
 
+  const readyFile = cli.env[ENV_RUN_READY_FILE] ?? '';
+  const readyToken = cli.env[ENV_RUN_READY_TOKEN] ?? '';
+  const daemonChild = readyFile !== '' && readyToken !== '' && !options.sessionOwned;
+
   const autosync = tryStartAutosync(cli, store, config);
   const server = new HttpServer(store, {
     syncStatus: autosyncSyncStatus(autosync, localSyncStatus(cli, store, config)),
@@ -122,6 +140,7 @@ export async function cmdServe(cli, config) {
     socketPath: options.socketPath,
     llm: cli.llm ? { runnerFactory: cli.llm.resolveRunner, buildPrompt: cli.llm.buildPrompt } : { runnerFactory: (name) => newRunner(name, { env: cli.env }), buildPrompt: buildStorePrompt },
     sessionOwnedToken: options.sessionOwned ? cli.env.ODIN_TOKEN : '',
+    daemonToken: daemonChild ? readyToken : '',
     log,
     onReady: options.sessionOwned
       ? (address) => {
@@ -129,7 +148,9 @@ export async function cmdServe(cli, config) {
           const record = { protocol: SESSION_OWNED_PROTOCOL, endpoint: `http://127.0.0.1:${address.port}`, pid: process.pid, instance_id: store.instanceId };
           cli.out(`${JSON.stringify(record)}\n`);
         }
-      : undefined,
+      : daemonChild
+        ? (address) => writeRunReadiness(config.dataDir, readyFile, readyToken, address)
+        : undefined,
   });
 
   let reason = 'closed';
@@ -148,11 +169,7 @@ export async function cmdServe(cli, config) {
   try {
     const listening = await server.listen();
     hooks.ready?.({ server, address: listening.address });
-    if (listening.reused) {
-      reason = 'reused';
-    } else {
-      reason = await Promise.race([server.generationInvalidated.then(() => 'generation'), parentEof, signals]);
-    }
+    reason = await Promise.race([server.generationInvalidated.then(() => 'generation'), parentEof, signals]);
   } catch (err) {
     if (err instanceof ParentClosedError) reason = 'parent';
     else failure = err;

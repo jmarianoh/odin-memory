@@ -8,7 +8,7 @@ Pasan por la cola de escritura: `mem_judge`, `mem_judge_many`, `mem_merge_projec
 
 ## `serialize.js` — `observationJson(obs)`
 
-Observación para el cliente: siempre `id, sync_id, session_id, type, title, content, scope, revision_count, duplicate_count, created_at, updated_at`; y solo si no son nulos `tool_name, project, topic_key, last_seen_at, review_after, superseded_by_sync_id, deleted_at` (una cadena vacía sí se incluye). No incluye el estado fijado ni columnas internas.
+Observación para el cliente: siempre `id, sync_id, session_id, type, title, content, scope, revision_count, duplicate_count, created_at, updated_at`; y solo si no son nulos `tool_name, project, org, topic_key, last_seen_at, review_after, superseded_by_sync_id, deleted_at` (una cadena vacía sí se incluye). No incluye el estado fijado ni columnas internas.
 
 ## `mem_judge`
 

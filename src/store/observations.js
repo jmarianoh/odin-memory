@@ -34,12 +34,34 @@ export const DECAY_REVIEW_AFTER_MONTHS = Object.freeze({
 });
 
 export const SELECT_COLUMNS = `id, ifnull(sync_id, '') AS sync_id, session_id, type, title, content, tool_name, project,
-  scope, topic_key, revision_count, duplicate_count, last_seen_at, review_after, pinned, created_at, updated_at, deleted_at, superseded_by_sync_id`;
+  scope, org, topic_key, revision_count, duplicate_count, last_seen_at, review_after, pinned, created_at, updated_at, deleted_at, superseded_by_sync_id`;
 
-/** Fila de la base → observación (`pinned` pasa a booleano). */
+/**
+ * Quita `org` de una fila cuando es nulo: una observación sin organización no
+ * publica la clave (ni en las respuestas ni en las cargas del diario).
+ * @template {Record<string, unknown>} T
+ * @param {T} row
+ * @returns {T}
+ */
+export function omitNullOrg(row) {
+  if (row && 'org' in row && row.org == null) delete row.org;
+  return row;
+}
+
+/**
+ * Valor de organización recortado en el borde de entrada; vacío si no hay.
+ * Es texto libre: no se canonicaliza más allá de quitar espacios.
+ * @param {unknown} org
+ * @returns {string}
+ */
+export function normalizeOrg(org) {
+  return typeof org === 'string' ? goTrim(org) : '';
+}
+
+/** Fila de la base → observación (`pinned` pasa a booleano; `org` nulo se omite). */
 export function toObservation(row) {
   if (!row) return null;
-  return { ...row, pinned: Boolean(row.pinned) };
+  return omitNullOrg({ ...row, pinned: Boolean(row.pinned) });
 }
 
 /**
@@ -157,15 +179,15 @@ function recordSaveOperation(db, operationId, fingerprint, observationId, obs) {
  * llama es responsable de la preparación del texto, la propiedad de la sesión,
  * la deduplicación y el diario de sincronización.
  * @param {import('./db.js').Database} db
- * @param {{ session_id: string, type: string, title: string, content: string, tool_name?: string, project: string, scope: string, topic_key: string, hash: string }} row
+ * @param {{ session_id: string, type: string, title: string, content: string, tool_name?: string, project: string, scope: string, org?: string, topic_key: string, hash: string }} row
  * @returns {number} id de la fila
  */
 export function insertObservationRow(db, row) {
   const inserted = db.run(
-    `INSERT INTO observations (sync_id, session_id, type, title, content, tool_name, project, scope, topic_key, normalized_hash, revision_count, duplicate_count, last_seen_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, CAST(? AS TEXT), ?, ?, ?, 1, 1, datetime('now'), datetime('now'))`,
+    `INSERT INTO observations (sync_id, session_id, type, title, content, tool_name, project, scope, org, topic_key, normalized_hash, revision_count, duplicate_count, last_seen_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, CAST(? AS TEXT), ?, ?, ?, ?, 1, 1, datetime('now'), datetime('now'))`,
     newSyncId('obs'), row.session_id, row.type, row.title, row.content,
-    nullableString(row.tool_name), nullableString(row.project), row.scope, nullableString(row.topic_key), row.hash,
+    nullableString(row.tool_name), nullableString(row.project), row.scope, nullableString(row.org), nullableString(row.topic_key), row.hash,
   );
   const id = Number(inserted.lastInsertRowid);
   const months = DECAY_REVIEW_AFTER_MONTHS[row.type];
@@ -182,8 +204,8 @@ export function insertObservationRow(db, row) {
  *     (`replayed: true`); con otra carga falla con `observation_operation_conflict`.
  *  3. Resuelve el proyecto de escritura según la propiedad de la sesión.
  *  4. Con `topic_key`, si ya existe una observación viva con el mismo
- *     `topic_key`+proyecto+ámbito, la actualiza en el sitio guardando antes su versión.
- *  5. Si no, si hay una igual (mismo hash, proyecto, ámbito, tipo y título) dentro
+ *     `topic_key`+proyecto+ámbito+organización, la actualiza en el sitio guardando antes su versión.
+ *  5. Si no, si hay una igual (mismo hash, proyecto, ámbito, organización, tipo y título) dentro
  *     de la ventana de deduplicación, solo incrementa `duplicate_count`.
  *  6. Si no, inserta una nueva y le fija `review_after` según el tipo.
  *
@@ -197,6 +219,7 @@ export function insertObservationRow(db, row) {
  * @param {string} [p.project]
  * @param {string} [p.scope]
  * @param {string} [p.topic_key]
+ * @param {string} [p.org] organización (texto libre, se recorta); vacía = sin organización. No entra en la huella de `operation_id`.
  * @param {string} [p.operation_id]
  * @returns {{ id: number, replayed: boolean }}
  */
@@ -209,6 +232,7 @@ export function addObservation(store, p) {
   if (content === '') throw storeError('observation_content_required');
 
   const scope = normalizeScope(input.scope);
+  const org = normalizeOrg(input.org);
   const hash = hashNormalized(content);
   const topicKey = normalizeTopicKey(input.topic_key);
   const fingerprint = saveFingerprint(input, title, content, input.project, scope, topicKey);
@@ -236,20 +260,20 @@ export function addObservation(store, p) {
     if (topicKey !== '') {
       const existing = db.get(
         `SELECT id FROM observations
-         WHERE topic_key = ? AND ifnull(project, '') = ifnull(?, '') AND scope = ? AND deleted_at IS NULL
+         WHERE topic_key = ? AND ifnull(project, '') = ifnull(?, '') AND scope = ? AND ifnull(org, '') = ifnull(?, '') AND deleted_at IS NULL
          ORDER BY datetime(updated_at) DESC, datetime(created_at) DESC
          LIMIT 1`,
-        topicKey, nullableString(project), scope,
+        topicKey, nullableString(project), scope, nullableString(org),
       );
       if (existing) {
         const id = Number(existing.id);
         captureVersion(db, getObservationRow(db, id));
         db.run(
           `UPDATE observations
-           SET session_id = ?, type = ?, title = ?, content = ?, tool_name = ?, topic_key = ?, normalized_hash = ?,
+           SET session_id = ?, type = ?, title = ?, content = ?, tool_name = ?, org = ?, topic_key = ?, normalized_hash = ?,
                revision_count = revision_count + 1, last_seen_at = datetime('now'), updated_at = ?
            WHERE id = ?`,
-          input.session_id, input.type, title, content, nullableString(input.tool_name), nullableString(topicKey), hash, now(), id,
+          input.session_id, input.type, title, content, nullableString(input.tool_name), nullableString(org), nullableString(topicKey), hash, now(), id,
         );
         recordSaveOperation(db, input.operation_id, fingerprint, id, getObservationRow(db, id));
         return { id, replayed: false };
@@ -258,11 +282,11 @@ export function addObservation(store, p) {
 
     const duplicate = db.get(
       `SELECT id FROM observations
-       WHERE normalized_hash = ? AND ifnull(project, '') = ifnull(?, '') AND scope = ? AND type = ? AND title = ?
+       WHERE normalized_hash = ? AND ifnull(project, '') = ifnull(?, '') AND scope = ? AND ifnull(org, '') = ifnull(?, '') AND type = ? AND title = ?
          AND deleted_at IS NULL AND datetime(created_at) >= datetime('now', ?)
        ORDER BY created_at DESC
        LIMIT 1`,
-      hash, nullableString(project), scope, input.type, title, `-${dedupeMinutes} minutes`,
+      hash, nullableString(project), scope, nullableString(org), input.type, title, `-${dedupeMinutes} minutes`,
     );
     if (duplicate) {
       const id = Number(duplicate.id);
@@ -275,7 +299,7 @@ export function addObservation(store, p) {
     }
 
     const id = insertObservationRow(db, {
-      session_id: input.session_id, type: input.type, title, content, tool_name: input.tool_name, project, scope, topic_key: topicKey, hash,
+      session_id: input.session_id, type: input.type, title, content, tool_name: input.tool_name, project, scope, org, topic_key: topicKey, hash,
     });
     captureProvenance(db, 'observation', String(id), input.project_provenance);
     recordSaveOperation(db, input.operation_id, fingerprint, id, getObservationRow(db, id));

@@ -9,18 +9,18 @@ import { goTrim } from '../../store/text.js';
 import { fatal, println, withStore } from '../runtime.js';
 
 export const SAVE_USAGE =
-  'usage: odin save <title> <content> [--type TYPE] [--project PROJECT] [--scope SCOPE] [--topic TOPIC_KEY]\nUntracked folders inside a HOME Git repository require --project, ODIN_PROJECT, or .odin-memory/config.json project_name.';
+  'usage: odin save <title> <content> [--type TYPE] [--project PROJECT] [--scope SCOPE] [--topic TOPIC_KEY] [--org ORG]\nUntracked folders inside a HOME Git repository require --project, ODIN_PROJECT, or .odin-memory/config.json project_name.';
 
-const SAVE_FLAGS = new Set(['--type', '--project', '--scope', '--topic']);
+const SAVE_FLAGS = new Set(['--type', '--project', '--scope', '--topic', '--org']);
 
 /**
  * Interpreta los argumentos de `save`: las opciones pueden ir antes o después de
  * los dos posicionales, y `--` termina las opciones.
  * @param {string[]} args
- * @returns {{ title: string, content: string, type: string, projectName: string, scope: string, topicKey: string }}
+ * @returns {{ title: string, content: string, type: string, projectName: string, scope: string, topicKey: string, org: string }}
  */
 export function parseSaveArgs(args) {
-  const parsed = { type: 'manual', scope: 'project', projectName: '', topicKey: '' };
+  const parsed = { type: 'manual', scope: 'project', projectName: '', topicKey: '', org: '' };
   const positionals = [];
   let endOfOptions = false;
   for (let i = 0; i < args.length; i++) {
@@ -36,6 +36,7 @@ export function parseSaveArgs(args) {
       if (arg === '--type') parsed.type = value;
       else if (arg === '--project') parsed.projectName = value;
       else if (arg === '--scope') parsed.scope = value;
+      else if (arg === '--org') parsed.org = goTrim(value);
       else parsed.topicKey = value;
       continue;
     }
@@ -97,6 +98,11 @@ export function cmdSave(cli, config) {
     if (warning !== '') cli.err(`${warning}\n`);
     if (goTrim(projectName) === '') return fatal(cli, unambiguous(null));
 
+    // --org manda; si no, se hereda del config.json más cercano, sea cual sea el
+    // origen del proyecto. La consulta es solo de inspección: no crea vínculos.
+    let org = args.org;
+    if (org === '') org = detectProjectFull(cwd, { inspectOnly: true }).org ?? '';
+
     const provenance = { source: resolved.source, directory: cwd };
     if (goTrim(args.projectName) !== '') provenance.raw_project = args.projectName;
     else if (override.ok) provenance.raw_project = override.value;
@@ -113,6 +119,7 @@ export function cmdSave(cli, config) {
         project: projectName,
         scope: args.scope,
         topic_key: args.topicKey,
+        org,
       });
       println(cli, `Memory saved: #${id} ${goQuote(args.title)} (${args.type})`);
       if (truncation.truncated) {

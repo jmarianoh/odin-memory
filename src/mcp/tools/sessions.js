@@ -9,7 +9,7 @@ import { goTrim, truncate } from '../../store/text.js';
 import { strArg } from '../args.js';
 import { addErrorMetadata, defaultSessionId, errorWithMeta, respondWithProject, writeProjectErrorResult } from '../envelope.js';
 import { errorResult, goQuote } from '../json.js';
-import { captureProjectDetector, workingDirectory } from '../projects.js';
+import { captureProjectDetector, configuredOrg, workingDirectory } from '../projects.js';
 import { promptWorkspaceDirectory, resolvePromptWorkspaceProject } from '../prompt-workspace.js';
 import { captureProjectEvidence, ensureImplicitSession, resolveFallbackSessionId, runtimeSessionDirectory } from '../session-helpers.js';
 import { truncationWarning } from '../warnings.js';
@@ -103,6 +103,8 @@ export function sessionSummaryTool(ctx) {
       ({ id: savedId } = addObservation(store, {
         project_provenance: captureProjectEvidence(ctx, res, sessionId, projectChoice, config.defaultProject),
         session_id: sessionId, type: 'session_summary', title: `Session summary: ${project}`, content, project,
+        // Sin argumento propio: la organización solo puede venir del config.json.
+        org: configuredOrg(ctx),
       }));
     } catch (err) {
       return errorResult(`Failed to save session summary: ${err.message}`);

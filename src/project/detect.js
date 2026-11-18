@@ -49,6 +49,7 @@ export const scanClock = { now: () => Date.now() };
  * @property {string} [warning]
  * @property {Error} [error]
  * @property {string[]} [available_projects]
+ * @property {string} [org] organización del `config.json` (solo con `source` = `config`; ausente si está vacía)
  */
 
 /**
@@ -172,8 +173,13 @@ function readConfigAt(projectDir) {
   if (name !== undefined && typeof name !== 'string') {
     return invalidConfigResult(projectDir, `parse ${configPath}: project_name must be a string`);
   }
+  if (config?.org !== undefined && config?.org !== null && typeof config.org !== 'string') {
+    return invalidConfigResult(projectDir, `parse ${configPath}: org must be a string`);
+  }
+  // Texto libre: solo se recortan los espacios; vacía equivale a no tenerla.
+  const org = goTrim(config?.org ?? '');
   try {
-    return { project: normalizeConfigProjectName(name), source: SOURCE_CONFIG, path: projectDir };
+    return { project: normalizeConfigProjectName(name), source: SOURCE_CONFIG, path: projectDir, ...(org !== '' && { org }) };
   } catch (err) {
     return invalidConfigResult(projectDir, err.message); // el prefijo queda duplicado, como en el original
   }

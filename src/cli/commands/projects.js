@@ -150,10 +150,20 @@ function cmdProjectsRescueOwnership(cli, config) {
 // ─── list ────────────────────────────────────────────────────────────────────
 
 function cmdProjectsList(cli, config) {
+  let org = '';
+  const args = cli.args.slice(2);
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] !== '--org') continue;
+    if (i + 1 >= args.length || args[i + 1].startsWith('-')) {
+      cli.err('error: --org requires a value\n');
+      return exit(1);
+    }
+    org = goTrim(args[++i]);
+  }
   withStore(cli, config, (store) => {
     let projects;
     try {
-      projects = listProjectsWithStats(store);
+      projects = listProjectsWithStats(store, org);
     } catch (err) {
       return fatal(cli, err);
     }
@@ -161,7 +171,7 @@ function cmdProjectsList(cli, config) {
       println(cli, 'No projects found.');
       return;
     }
-    println(cli, `Projects (${projects.length}):`);
+    println(cli, org !== '' ? `Projects (${projects.length}) — org: ${org}` : `Projects (${projects.length}):`);
     for (const p of projects) {
       const sessionWord = p.session_count === 1 ? 'session' : 'sessions';
       const promptWord = p.prompt_count === 1 ? 'prompt' : 'prompts';

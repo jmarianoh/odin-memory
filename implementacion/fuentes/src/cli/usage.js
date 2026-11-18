@@ -16,6 +16,13 @@ Commands:
   serve --socket PATH
                      Serve the HTTP API on an owner-only Unix socket instead of TCP
   serve --session-owned  Private ephemeral HTTP server; requires ODIN_TOKEN, stops on stdin EOF
+  run [-d] [-p PORT]  Start the HTTP API daemon; -d detaches to the background, records
+                     the pidfile under the data dir and prints PID and port; without -d it
+                     serves in the foreground exactly like serve
+  ps                 Report daemon status: running (pid N) on port P / not running / unreachable
+  stop               Stop the daemon tracked by the pidfile (graceful stop, then force)
+  logs [-f]          Print the daemon log; -f follows it (Ctrl+C to exit)
+  restart [-p PORT]  Stop the daemon if running, then start it detached again
   mcp [--tools=PROFILE] [--project NAME]
                      Start MCP server (stdio transport)
                         Profiles: agent (${agentTools} tools), admin (${adminTools} tools), all (default, ${allTools})
@@ -28,8 +35,8 @@ Commands:
   compatibility --data-dir <absolute-directory> --json
                      Read-only offline store observation (JSON). It never opens, migrates or repairs
                      the store, and never authorizes automatic opening
-  search <query>     Search memories [--type TYPE] [--project PROJECT|--all] [--scope SCOPE] [--limit N] [--match all|any]
-  save <title> <msg> Save a memory  [--type TYPE] [--project PROJECT] [--scope SCOPE]
+  search <query>     Search memories [--type TYPE] [--project PROJECT|--all] [--scope SCOPE] [--org ORG] [--limit N] [--match all|any]
+  save <title> <msg> Save a memory  [--type TYPE] [--project PROJECT] [--scope SCOPE] [--org ORG]
   delete <obs_id>    Delete an observation [--hard] (soft-delete by default; --hard removes permanently)
   delete session <id>
                      Delete a session by ID (session must have no observations)
@@ -83,7 +90,8 @@ Commands:
                        resolve-hook-project  Inspect the absolute cwd in hook JSON without database or binding writes
   setup <target>     Register odin for GitHub Copilot: vscode-copilot or copilot-cli
                        [--workspace] [--insiders] [--no-hooks] [--remove] [--dry-run]
-  projects list      List all projects with observation, session, and prompt counts
+  projects list [--org ORG]
+                     List all projects with observation, session, and prompt counts
   projects merge --from <source> --to <canonical> (--dry-run|--apply)
                      Preview or apply a legacy case, separator or Unicode normalization variant merge
   projects consolidate [--all] [--dry-run]

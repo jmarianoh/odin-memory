@@ -73,6 +73,8 @@ Devuelve `new StoreError(code, mensajeBase)` con el mensaje base del código de 
 | `invalid_project_provenance` | invalid project_provenance |
 | `session_has_observations` | session still has observations |
 
+Desde 0.33.0, `fts_query_too_large` se lanza con `new StoreError` y mensaje completo (no pasa por `storeError`): `fts query too large: got <N> bytes; maximum is 65536 bytes; shorten the query and retry` o `fts query too large: got <N> terms; maximum is 768 terms for short-term search; shorten the query and retry`. HTTP lo responde con `400`.
+
 ## `src/store/text.js`
 
 Utilidades puras (sin acceso a la base). «Espacio» significa lo que Go llama `unicode.IsSpace`: `\t \n \v \f \r`, espacio, U+0085, U+00A0, U+1680, U+2000–U+200A, U+2028, U+2029, U+202F, U+205F y U+3000. **No** incluye U+FEFF (que la `\s` de JavaScript sí trata como espacio): por eso no se usa `trim()` ni `\s` para los datos del usuario.
@@ -84,6 +86,10 @@ Utilidades puras (sin acceso a la base). «Espacio» significa lo que Go llama `
 | `goFields` | `(s: string) => string[]` | Divide por rachas de espacios y descarta las vacías |
 | `isBlankSessionId` | `(id: string) => boolean` | `goTrim(id) === ''` |
 | `TRUNCATION_MARKER` | `'... [truncated]'` | Se añade al contenido truncado |
+| `MAX_FTS_QUERY_BYTES` | `65536` | Tope en bytes UTF-8 de una consulta de texto (0.33.0) |
+| `MAX_FTS_SHORT_TERM_QUERY_TERMS` | `768` | Tope de términos de una consulta que cae a LIKE (0.33.0) |
+| `validateFtsQueryLength` | `(query) => void` | Lanza `fts_query_too_large` por bytes |
+| `validateShortTermFtsQuery` | `(query) => void` | Lanza `fts_query_too_large` por términos (`searchTerms`) |
 | `stripPrivateTags` | `(s) => string` | Sustituye cada `<private>…</private>` (sin distinguir mayúsculas, multilínea, el más corto) por `[REDACTED]` y recorta con `goTrim` |
 | `byteLength` | `(s) => number` | Bytes UTF-8 |
 | `truncateContent` | `(content, max) => string` | Si cabe en `max` bytes, igual; si no, corta a `max` bytes sin partir un carácter y añade `TRUNCATION_MARKER` |

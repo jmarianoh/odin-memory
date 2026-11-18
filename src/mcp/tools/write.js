@@ -9,7 +9,7 @@ import { goTrim } from '../../store/text.js';
 import { boolArg, intArg, strArg } from '../args.js';
 import { defaultSessionId, errorWithMeta, readProjectErrorResult, respondWithProject, addErrorMetadata } from '../envelope.js';
 import { errorResult, jsonMarshal, textResult, goQuote } from '../json.js';
-import { captureProjectDetector, resolveReadProject } from '../projects.js';
+import { captureProjectDetector, configuredOrg, resolveReadProject } from '../projects.js';
 import { captureProjectEvidence, ensureImplicitSession, resolveFallbackSessionId } from '../session-helpers.js';
 import { absolutePathWarning, truncationWarning } from '../warnings.js';
 import { prepareWriteProject } from '../write-support.js';
@@ -51,6 +51,7 @@ export function saveTool(ctx) {
     const scope = strArg(args, 'scope');
     const topicKey = strArg(args, 'topic_key');
     const projectChoice = strArg(args, 'project');
+    let org = goTrim(strArg(args, 'org'));
     let capturePrompt;
     if (Object.hasOwn(args, 'capture_prompt')) {
       if (typeof args.capture_prompt !== 'boolean') return errorResult('capture_prompt must be a boolean');
@@ -83,6 +84,10 @@ export function saveTool(ctx) {
       }
     }
 
+    // org explícita manda; si no, se hereda del config.json del directorio de trabajo,
+    // sea cual sea el origen del proyecto.
+    if (org === '') org = configuredOrg(ctx);
+
     const provenance = captureProjectEvidence(ctx, res, sessionId, projectChoice, config.defaultProject);
     ensureImplicitSession(ctx, sessionId, project, provenance);
     const truncation = contentTruncation(store, content);
@@ -90,7 +95,7 @@ export function saveTool(ctx) {
     let savedId;
     try {
       ({ id: savedId } = addObservation(store, {
-        project_provenance: provenance, session_id: sessionId, type, title, content, project, scope, topic_key: topicKey,
+        project_provenance: provenance, session_id: sessionId, type, title, content, project, scope, topic_key: topicKey, org,
       }));
     } catch (err) {
       return errorResult(`Failed to save: ${err.message}`);

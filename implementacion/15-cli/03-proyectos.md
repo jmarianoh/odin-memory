@@ -31,7 +31,9 @@ usage: odin projects list
 
 ## `list`
 
-Sin proyectos: `No projects found.` Si no:
+`odin projects list [--org ORG]` (0.33.0): `--org` sin valor o con un valor que empieza por `-` → `error: --org requires a value`, código 1; su valor se recorta y pasa a `listProjectsWithStats(store, org)`. Los demás argumentos se ignoran.
+
+Sin proyectos: `No projects found.` Si no (con `--org` la cabecera es `Projects (N) — org: <org>`):
 
 ```
 Projects (N):

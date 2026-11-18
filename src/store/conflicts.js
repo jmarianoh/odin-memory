@@ -1,7 +1,7 @@
 import { normalizeProject } from '../project/canonical.js';
 import { StoreError } from './errors.js';
 import { RELATION, VALID_RELATION_VERBS, findCandidates, isValidConfidence, judgeBySemantic } from './relations.js';
-import { candidateTerms, goTrim, newSyncId } from './text.js';
+import { candidateTerms, goTrim, newSyncId, validateFtsQueryLength } from './text.js';
 
 /** Observaciones inspeccionadas como máximo por página de escaneo. */
 export const DEFAULT_SCAN_LIMIT = 100;
@@ -167,6 +167,15 @@ function scanCandidateBatch(store, sources, candidateLimit) {
   const result = new Map();
   if (sources.length === 0) return result;
   const { db } = store;
+  // El mismo tope que findCandidates sobre el título efectivo, antes de tokenizar
+  // ninguna fuente: el error de la ruta de respaldo tampoco lleva el título.
+  for (const src of sources) {
+    try {
+      validateFtsQueryLength(src.title);
+    } catch (err) {
+      throw new StoreError(err.code, `scanCandidateBatch: ${err.message}`);
+    }
+  }
 
   const termRowids = new Map();
   for (const src of sources) {

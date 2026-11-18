@@ -1,6 +1,6 @@
 # 12.1 — Protocolo, perfiles y estado de sesión
 
-Módulos: `src/mcp/{json,protocol,profiles,activity,errors,envelope,args,serialize,projects,server,index}.js`. `projects.js` exporta además `captureProjectDetector(store)` (detección con historial exigiendo proyecto explícito en HOME) y `workingDirectory(ctx)` (`ctx.cwd()` o `process.cwd()`).
+Módulos: `src/mcp/{json,protocol,profiles,activity,errors,envelope,args,serialize,projects,server,index}.js`. `projects.js` exporta además `captureProjectDetector(store)` (detección con historial exigiendo proyecto explícito en HOME) y `workingDirectory(ctx)` (`ctx.cwd()` o `process.cwd()`). Desde 0.33.0 exporta `configuredOrg(ctx, directorio = workingDirectory(ctx))`: `inspectProject(store, directorio).org ?? ''` (detección de solo inspección: no crea el vínculo del repositorio); cualquier error devuelve `''`.
 
 ## `json.js`
 

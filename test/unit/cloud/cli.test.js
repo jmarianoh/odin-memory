@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { statSync } from 'node:fs';
 import { join } from 'node:path';
 import { probeLocalDaemon } from '../../../src/cli/commands/cloud.js';
+import { VERSION } from '../../../src/version/index.js';
 import { markSyncFailure } from '../../../src/store/sync-state.js';
 import { cliWorld } from '../cli/helpers.js';
 import { startPostgres } from './pg-helper.js';
@@ -72,7 +73,7 @@ test('cloud enroll y unenroll normalizan el proyecto y son idempotentes', async 
 test('cloud status resume la configuración, el token, la inscripción y el diagnóstico', async (t) => {
   const w = cliWorld(t);
   const probe = (result) => ({ overrides: { probeDaemon: async (port) => ({ port, ...result }) } });
-  const status = (args = [], env = {}, result = { status: 'running' }) => w.odin(['cloud', 'status', ...args], { env, ...probe(result) });
+  const status = (args = [], env = {}, result = { status: 'running', version: VERSION }) => w.odin(['cloud', 'status', ...args], { env, ...probe(result) });
 
   const unconfigured = await status();
   assert.equal(unconfigured.out, 'Cloud status: not configured (no effective server URL)\nAuth status: token not configured (client token is optional at preflight)\nSync readiness: blocked (no effective server URL)\nProject enrollment: not checked (use --project <name>)\n');
@@ -87,6 +88,7 @@ Sync readiness: ready to attempt explicit --project sync (project must be enroll
 Hint: if the remote server enforces bearer auth, set ODIN_CLOUD_TOKEN
 Project enrollment: not checked (use --project <name>)
 Local daemon: running on port 7438
+Versions: server ${VERSION}; installed CLI ${VERSION}
 `);
 
   const withToken = await status(['--project', 'MiRepo'], { ODIN_CLOUD_TOKEN: 'tok', ODIN_CLOUD_SERVER: 'https://env.example', ODIN_CLOUD_INSECURE_NO_AUTH: '' }, { status: 'not_running' });
@@ -98,7 +100,7 @@ Auth status: ready (token provided via ODIN_CLOUD_TOKEN)
 Sync readiness: ready for explicit --project sync (project must be enrolled)
 Project enrollment: unavailable (${w.dataDir} has not been initialized)
 Local daemon: not running on port 7438
-Hint: run \`odin serve\` to resume autosync
+Hint: run \`odin run -d\` to start the daemon (or \`odin serve\` in the foreground)
 `);
 
   await w.odin(['cloud', 'enroll', 'mirepo']);
@@ -110,7 +112,12 @@ Hint: run \`odin serve\` to resume autosync
   assert.match(insecure.out, /Warning: bearer auth is disabled in insecure mode; do not use in production\n/);
   assert.match(insecure.out, /Local daemon: unreachable on port 7438 \(probe error: timeout\)\n/);
   assert.match((await status([], {}, { status: 'unreachable' })).out, /Local daemon: unreachable on port 7438\n$/);
-  assert.match((await status([], { ODIN_PORT: '9999' })).out, /Local daemon: running on port 9999\n/);
+  assert.match((await status([], { ODIN_PORT: '9999' })).out, /Local daemon: running on port 9999\nVersions: server (\S+); installed CLI \1\n/);
+  assert.match((await status([], {}, { status: 'running' })).out, /Local daemon: running on port 7438\nVersions: server unknown; installed CLI \S+\nVersion comparison unavailable\.\n$/);
+  assert.match(
+    (await status([], {}, { status: 'running', version: '0.0.1' })).out,
+    /Versions: server 0\.0\.1; installed CLI \S+\nRestart pending: server and installed CLI versions differ\. Restart the intended server manually using its existing supervisor; `odin restart` manages only the pidfile-tracked daemon\.\n$/,
+  );
   assert.match((await status([], { ODIN_PORT: '70000' })).out, /Local daemon: running on port 7438\n/);
 
   const s = w.store();
@@ -133,9 +140,14 @@ test('cloud status rechaza argumentos y configuraciones inválidas', async (t) =
 });
 
 test('la sonda del servidor local distingue ausente, activo y no disponible', async () => {
-  const reply = (status) => async () => new Response('', { status });
-  assert.deepEqual(await probeLocalDaemon(7438, { fetch: reply(200) }), { status: 'running', port: 7438 });
-  assert.deepEqual(await probeLocalDaemon(7438, { fetch: reply(503) }), { status: 'unreachable', port: 7438 });
+  const reply = (status, body = '') => async () => new Response(body, { status });
+  const empty = { token: '', version: '', service: '' };
+  assert.deepEqual(await probeLocalDaemon(7438, { fetch: reply(200) }), { status: 'running', port: 7438, ...empty });
+  assert.deepEqual(await probeLocalDaemon(7438, { fetch: reply(503) }), { status: 'unreachable', port: 7438, ...empty });
+  const health = JSON.stringify({ status: 'ok', service: 'odin-memory', version: '1.2.3', daemon_token: 'abc' });
+  assert.deepEqual(await probeLocalDaemon(7438, { fetch: reply(200, health) }), { status: 'running', port: 7438, token: 'abc', version: '1.2.3', service: 'odin-memory' });
+  const foreign = JSON.stringify({ service: 'otro', version: '9.9.9', daemon_token: 'abc' });
+  assert.deepEqual(await probeLocalDaemon(7438, { fetch: reply(200, foreign) }), { status: 'running', port: 7438, token: 'abc', version: '', service: '' });
   const refused = await probeLocalDaemon(1, { fetch: async () => { throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } }); } });
   assert.equal(refused.status, 'not_running');
   const timeout = await probeLocalDaemon(1, { fetch: async () => { throw new Error('timed out'); } });

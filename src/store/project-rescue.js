@@ -71,7 +71,7 @@ function journalRescued(db, target, sessionIds, stampMode, observationIds, promp
   }
   for (const id of observationIds) {
     const row = db.get(
-      `SELECT sync_id, session_id, type, title, content, tool_name, project, scope, topic_key, revision_count, duplicate_count, last_seen_at, created_at, updated_at, deleted_at
+      `SELECT sync_id, session_id, type, title, content, tool_name, project, scope, org, topic_key, revision_count, duplicate_count, last_seen_at, created_at, updated_at, deleted_at
        FROM observations WHERE id = ? AND project = ?`, id, target,
     );
     if (!row) continue;

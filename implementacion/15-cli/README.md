@@ -17,6 +17,7 @@
 | F9.2a (spec 0.25.0) | `../30-cloud/` | `cloud repair materialize-mutations` |
 | F9.2b (spec 0.26.0) | `../30-cloud/04-autosync.md` | autosync en `serve` y `mcp` (`ODIN_CLOUD_AUTOSYNC=1`) |
 | F9.2c y siguientes | — | `doctor discard-empty-prompt` y las reparaciones del diario (nube), `cloud upgrade`, autosync |
+| spec 0.34.0 | `05-demonio.md` | `run [-d] [-p PORT]`, `ps`, `stop`, `logs [-f]`, `restart [-p PORT]` (demonio en segundo plano) |
 
 ## Decisiones de diseño
 
@@ -40,6 +41,7 @@
   home(),      // directorio personal (os.homedir)
   mcp,         // opcional: input, output, graceMs, processRef, log para el servidor MCP (pruebas)
   serve,       // opcional: input, processRef, signal, graceMs, log, ready para `odin serve` (pruebas)
+  daemon,      // opcional: probe, spawn, stopProcess, sleep, signal, readyTimeoutMs, lockWaitMs para los verbos del demonio (pruebas; 05-demonio.md)
 }
 ```
 
@@ -76,7 +78,7 @@ Orden exacto de `dispatch(cli)`:
 5. Los demás comandos distinguen mayúsculas y se buscan en la tabla `STORE_COMMANDS` con `Object.hasOwn` (para que `toString` o `__proto__` no cuenten como comandos). Si no existe: `unknown command: <comando>\n\n` en el error estándar, luego el uso en la estándar y código 1.
 6. Resuelve la configuración y llama al manejador con `(cli, config)`.
 
-Tabla `STORE_COMMANDS`: `serve` (ver `../14-http-api/`), `conflicts` e `instance-id` (ver `../17-conflictos-llm.md`), `mcp`, `search`, `save`, `delete`, `timeline`, `context`, `stats`, `export`, `import`, `projects`.
+Tabla `STORE_COMMANDS`: `serve` (ver `../14-http-api/`), `run`, `ps`, `stop`, `logs`, `restart` (ver `05-demonio.md`; 0.34.0), `conflicts` e `instance-id` (ver `../17-conflictos-llm.md`), `mcp`, `search`, `save`, `delete`, `timeline`, `context`, `stats`, `export`, `import`, `projects`.
 
 ## Resolución de proyecto de las lecturas (`src/cli/project.js`)
 

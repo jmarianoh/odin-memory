@@ -472,3 +472,29 @@ npm test
 npm run check:implementacion
 npm run check:clean-room
 ```
+
+### Seguimiento de la referencia — v3.7.2, organización y correcciones (spec 0.33.0)
+
+1. Copiar de `fuentes/` los tests nuevos y modificados (`test/unit/store/{org,fts-query-limit,schema,project-maintenance,relations}.test.js`, `test/unit/cli/{org,read,write}.test.js`, `test/unit/mcp/org.test.js`, `test/unit/server/{org,search-limit}.test.js`, `test/unit/sync/{local-edit-export,syncer}.test.js`, `test/unit/diagnostic/mutation-project.test.js`) y los contratos (`test/contract/fixtures/*`, `src/mcp/tool-definitions.js`, `src/store/schema.js`, `src/cli/usage.js`).
+2. Aplicar `cambios/0.33.0.md` módulo a módulo, con su capítulo: columna `org` y su índice (`10-store/01`), guardado, búsqueda, proyectos, exportación e importación (`10-store/02`, `03`, `05`, `10`), `config.json` (`11-proyecto.md`), MCP (`12-mcp/01`, `02`, `03`, `05`), HTTP (`14-http-api/01`, `02`), CLI (`15-cli/01`, `03`, `04`), exportación Git por versión de observación (`16-git-sync.md`), topes FTS (`10-store/02`, `03`, `04`, `11`, `12`), juez sin bloques privados (`10-store/04`), fusión con espacios (`10-store/07`), `migrate-copy` (`10-store/11`), doctor y reparación del proyecto del diario (`18-doctor.md`, `30-cloud/08`).
+
+Aceptación:
+```bash
+node --test test/unit/store/org.test.js test/unit/store/fts-query-limit.test.js test/unit/cli/org.test.js test/unit/mcp/org.test.js test/unit/server/org.test.js test/unit/server/search-limit.test.js test/unit/sync/local-edit-export.test.js test/unit/diagnostic/mutation-project.test.js
+npm test
+npm run check:implementacion
+npm run check:clean-room
+```
+
+### Seguimiento de la referencia — v3.7.2, demonio (spec 0.34.0)
+
+1. Copiar de `fuentes/` los tests nuevos y modificados (`test/unit/cli/daemon.test.js`, `test/unit/server/serve.test.js`, `test/unit/cloud/cli.test.js`) y `src/cli/usage.js`.
+2. Según `15-cli/05-demonio.md`: crear `src/daemon/index.js` y `src/cli/commands/daemon.js`; partir `cmdServe` en `serveWith` y añadir el modo hijo (`14-http-api/02-servidor-y-serve.md`); `daemonToken` en `HttpServer` y `/health` (`14-http-api/01-rutas.md`); `listen()` falla con `port_owned`; registrar los verbos en `src/cli/index.js` y en la lista sin comprobación de versión de `src/version/check.js`; la sonda de `cloud status` (`30-cloud/01-cliente.md`).
+
+Aceptación:
+```bash
+node --test test/unit/cli/daemon.test.js test/unit/server/serve.test.js test/unit/cloud/cli.test.js
+npm test
+npm run check:implementacion
+npm run check:clean-room
+```

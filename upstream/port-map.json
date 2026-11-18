@@ -40,6 +40,7 @@
     { "go": ["internal/server/**", "internal/hostbind/**"], "js": ["src/server/**", "src/hostbind/**"], "doc": "14-http-api/", "phase": "F4" },
     { "go": ["cmd/engram/**"], "js": ["src/cli/**", "bin/odin.js"], "doc": "15-cli/", "phase": "F4" },
     { "go": ["internal/sync/**"], "js": ["src/sync/**"], "doc": "16-git-sync.md", "phase": "F5" },
+    { "go": ["internal/daemon/**"], "js": ["src/daemon/**", "src/cli/commands/daemon.js"], "doc": "15-cli/05-demonio.md", "phase": "F4" },
     { "go": ["internal/llm/**"], "js": ["src/llm/**"], "doc": "17-conflictos-llm.md", "phase": "F6" },
     { "go": ["internal/diagnostic/**"], "js": ["src/diagnostic/**"], "doc": "18-doctor.md", "phase": "F6" },
     { "go": ["internal/selftest/**"], "js": ["src/selftest/**"], "doc": "20-selftest.md", "phase": "F6" },
