@@ -241,7 +241,7 @@ svg .ico { color: var(--accent); } svg .ico.b { color: var(--blue); } svg .ico.g
   <div class="wrap">
     <div class="hero">
       <div class="head" style="gap:18px">
-        <span class="kicker rise">Presentación del proyecto · versión 0.31.0</span>
+        <span class="kicker rise">Presentación del proyecto · versión 0.34.0</span>
         <h1 class="rise" style="--d:.1s">Odin Memory</h1>
         <p class="lead rise" style="--d:.2s">La memoria a largo plazo para tu asistente de IA en GitHub Copilot. Recuerda decisiones, errores resueltos y preferencias entre conversaciones, y vive en tu computador.</p>
         <p class="hint rise" style="--d:.3s">Avanza con las flechas del teclado o los botones de abajo. El interruptor de arriba cambia entre explicación sencilla y detalle técnico.</p>
@@ -269,7 +269,7 @@ svg .ico { color: var(--accent); } svg .ico.b { color: var(--blue); } svg .ico.g
     <div class="stats">
       <div class="stat pop" style="--d:.4s"><b data-count="27">27</b><span>herramientas para el asistente</span></div>
       <div class="stat pop" style="--d:.5s"><b data-count="6">6</b><span>ganchos (hooks) de Copilot</span></div>
-      <div class="stat pop" style="--d:.6s"><b data-count="1006">1006</b><span>pruebas automáticas</span></div>
+      <div class="stat pop" style="--d:.6s"><b data-count="1102">1102</b><span>pruebas automáticas</span></div>
       <div class="stat pop" style="--d:.7s"><b data-count="0">0</b><span>servicios en la nube obligatorios</span></div>
     </div>
     <div class="note"><b class="tag">Dato curioso</b><p>En la mitología nórdica Odín enviaba cada día a dos cuervos a recorrer el mundo: Huginn, el pensamiento, y Muninn, la memoria. Los asistentes de IA ya piensan bien. Este proyecto es el segundo cuervo.</p></div>
@@ -447,11 +447,11 @@ svg .ico { color: var(--accent); } svg .ico.b { color: var(--blue); } svg .ico.g
       </svg>
     </div>
     <div class="grid">
-      <div class="panel"><h3>Filtros útiles</h3><p class="muted" style="margin-top:6px">Por proyecto, tipo y alcance. También se puede buscar en todos los proyectos a la vez.</p></div>
+      <div class="panel"><h3>Filtros útiles</h3><p class="muted" style="margin-top:6px">Por proyecto, tipo, alcance y organización. También se puede buscar en todos los proyectos a la vez.</p></div>
       <div class="panel"><h3>Cronología</h3><p class="muted" style="margin-top:6px">Desde un resultado se puede ver qué pasó justo antes y justo después en esa sesión.</p></div>
     </div>
     <div class="note only-simple"><b class="tag">En simple</b><p>Funciona como el buscador de tu teléfono: aunque escribas la mitad de una palabra, te muestra las notas más parecidas primero.</p></div>
-    <div class="note tech only-tech"><b class="tag">Técnico</b><div><p>FTS5 con tokenizador trigram y ordenamiento <code>bm25</code> con pesos por columna más refuerzos. Cada palabra se entrecomilla antes de llegar a FTS para que los símbolos no se interpreten como operadores. Si algún término tiene menos de 3 caracteres, el trigram no lo cubre y se usa <code>LIKE</code> con escape.</p></div></div>
+    <div class="note tech only-tech"><b class="tag">Técnico</b><div><p>FTS5 con tokenizador trigram y ordenamiento <code>bm25</code> con pesos por columna más refuerzos. Cada palabra se entrecomilla antes de llegar a FTS para que los símbolos no se interpreten como operadores. Si algún término tiene menos de 3 caracteres, el trigram no lo cubre y se usa <code>LIKE</code> con escape. Consultas de más de 64 KiB se rechazan (<code>400</code>).</p></div></div>
   </div>
 </section>
 
@@ -575,7 +575,8 @@ svg .ico { color: var(--accent); } svg .ico.b { color: var(--blue); } svg .ico.g
           <div style="text-align:center;color:var(--accent)" class="bob">▼</div>
           <div class="chips" style="margin-top:8px"><span class="chip a">odin-memory</span></div>
         </div>
-        <div class="panel rise" style="--d:.15s"><h3>Ordenar la casa</h3><p class="muted" style="margin-top:4px">Se pueden fusionar variantes, podar proyectos vacíos y asignar un dueño a registros antiguos que no lo tenían.</p></div>
+        <div class="panel rise" style="--d:.15s"><h3>Ordenar la casa</h3><p class="muted" style="margin-top:4px">Se pueden fusionar variantes (incluso <code>plugin obsidian</code> con <code>plugin-obsidian</code>), podar proyectos vacíos y asignar un dueño a registros antiguos que no lo tenían.</p></div>
+        <div class="panel rise" style="--d:.25s"><h3>Agrupar por organización</h3><p class="muted" style="margin-top:4px"><code>"org": "acme"</code> en <code>config.json</code> etiqueta las notas; luego se filtra con <code>--org</code>.</p></div>
       </div>
     </div>
     <div class="note only-simple"><b class="tag">En simple</b><p>Es como un cartero que lee la dirección del sobre: primero busca una indicación clara, y solo si no hay ninguna usa el nombre de la calle.</p></div>
@@ -740,6 +741,39 @@ svg .ico { color: var(--accent); } svg .ico.b { color: var(--blue); } svg .ico.g
   </div>
 </section>
 
+<!-- 14b ───────────── DEMONIO ───────────── -->
+<section class="slide" data-title="El servidor en segundo plano">
+  <div class="wrap">
+    <div class="head">
+      <span class="kicker">Siempre disponible</span>
+      <h2>Arrancar el servidor y olvidarse de él</h2>
+      <p class="lead">El servidor local puede quedarse trabajando en segundo plano, como un contenedor de Docker: se arranca, se consulta, se leen sus registros y se detiene con comandos cortos.</p>
+    </div>
+    <div class="grid two">
+      <div class="panel rise">
+        <h3 style="margin-bottom:10px">Cinco comandos</h3>
+        <div class="term">
+          <div><span class="p">$</span> <span class="type" style="--n:11;--t:.8s;--d:.3s">odin run -d</span><span class="cursor"></span></div>
+          <div class="rise" style="--d:1.3s"><span class="ok">✓</span> Started odin daemon: pid 4821 on port 7438</div>
+          <div class="rise" style="--d:1.8s"><span class="p">$</span> odin ps</div>
+          <div class="rise" style="--d:2.2s">running (pid 4821) on port 7438</div>
+          <div class="rise" style="--d:2.5s"><span class="dim">Versions: server 0.34.0; installed CLI 0.34.0</span></div>
+          <div class="rise" style="--d:3s"><span class="p">$</span> odin stop</div>
+          <div class="rise" style="--d:3.4s">Stopped odin daemon (pid 4821)</div>
+        </div>
+        <div class="chips" style="margin-top:10px"><span class="chip">run -d</span><span class="chip">ps</span><span class="chip">logs -f</span><span class="chip">stop</span><span class="chip">restart</span></div>
+      </div>
+      <div class="stack">
+        <div class="panel rise" style="--d:.1s"><h3>Nunca detiene lo que no es suyo</h3><p class="muted" style="margin-top:4px">Antes de parar un proceso, comprueba que es el mismo que arrancó. Si en el puerto escucha otra cosa, lo avisa y no lo toca.</p></div>
+        <div class="panel rise" style="--d:.2s"><h3>Avisa de versiones distintas</h3><p class="muted" style="margin-top:4px">Si actualizaste Odin pero el servidor sigue con la versión anterior, <code>odin ps</code> y <code>odin cloud status</code> te lo dicen.</p></div>
+        <div class="panel rise" style="--d:.3s"><h3>Instalación limpia</h3><p class="muted" style="margin-top:4px"><code>scripts/desinstalar-odin.sh</code> quita todo lo instalado (Copilot, procesos, paquete y datos, con copia previa) para empezar de cero.</p></div>
+      </div>
+    </div>
+    <div class="note only-simple"><b class="tag">En simple</b><p>Es como dejar la radio encendida en otra habitación: no la ves, pero está ahí, y con un botón sabes si suena, qué ha dicho o la apagas.</p></div>
+    <div class="note tech only-tech"><b class="tag">Técnico</b><div><p><code>run -d</code> lanza un hijo separado (<code>odin serve</code>) con su salida en <code>serve.log</code>, y espera un aviso firmado con un testigo aleatorio. El hijo publica <code>serve.pid</code> con PID, puerto y testigo, y <code>/health</code> devuelve ese testigo como <code>daemon_token</code>: solo si coincide se envía <code>SIGTERM</code> (y <code>SIGKILL</code> a los 10 s). Un bloqueo exclusivo de SQLite sobre <code>serve.lock</code> serializa los arranques y el sistema lo libera si el proceso muere. <code>odin serve</code> ahora termina con error si otra instancia ya ocupa el puerto, para que un supervisor no entre en bucle.</p></div></div>
+  </div>
+</section>
+
 <!-- 15 ───────────── GIT SYNC ───────────── -->
 <section class="slide" data-title="Compartir con el equipo usando Git">
   <div class="wrap">
@@ -767,7 +801,7 @@ svg .ico { color: var(--accent); } svg .ico.b { color: var(--blue); } svg .ico.g
       <div class="panel"><h3>Estado</h3><p class="muted" style="margin-top:6px"><code>odin sync --status</code> muestra cuántos fragmentos hay locales, remotos y pendientes.</p></div>
     </div>
     <div class="note only-simple"><b class="tag">En simple</b><p>Es como compartir un cuaderno enviando solo las páginas nuevas: tu compañero recibe lo que no tenía y nada más.</p></div>
-    <div class="note tech only-tech"><b class="tag">Técnico</b><div><p>Cada fragmento es un objeto JSON comprimido (<code>.jsonl.gz</code>) cuyo identificador son los 8 primeros caracteres hexadecimales de su SHA-256. Un manifiesto lista los fragmentos. La importación aplica los datos respetando dependencias (una nota necesita su sesión) y difiere los que aún no pueden aplicarse.</p></div></div>
+    <div class="note tech only-tech"><b class="tag">Técnico</b><div><p>Cada fragmento es un objeto JSON comprimido (<code>.jsonl.gz</code>) cuyo identificador son los 8 primeros caracteres hexadecimales de su SHA-256. Un manifiesto lista los fragmentos. La importación aplica los datos respetando dependencias (una nota necesita su sesión) y difiere los que aún no pueden aplicarse. Al exportar, cada nota se compara con su propia versión ya compartida, así que una edición local no se pierde detrás de un fragmento ajeno más reciente.</p></div></div>
   </div>
 </section>
 
@@ -915,7 +949,7 @@ svg .ico { color: var(--accent); } svg .ico.b { color: var(--blue); } svg .ico.g
       <p class="lead">Que las pruebas pasen no basta si las pruebas son débiles. Por eso cada pieza se verifica con capas que se refuerzan entre sí.</p>
     </div>
     <div class="grid">
-      <div class="panel rise"><h3>Pruebas automáticas</h3><p class="stat" style="border:0;padding:0;background:none"><b data-count="1006">1006</b><span>comprueban el comportamiento esperado</span></p></div>
+      <div class="panel rise"><h3>Pruebas automáticas</h3><p class="stat" style="border:0;padding:0;background:none"><b data-count="1102">1102</b><span>comprueban el comportamiento esperado</span></p></div>
       <div class="panel rise" style="--d:.1s"><h3>Comparación con la referencia</h3><p class="stat" style="border:0;padding:0;background:none"><b data-count="131">131</b><span>pruebas ejecutan el mismo escenario en el proyecto original y en Odin, y comparan resultados</span></p></div>
       <div class="panel rise" style="--d:.2s"><h3>Mutaciones</h3><p class="muted" style="margin-top:6px">Se rompe el código a propósito para comprobar que alguna prueba lo detecta.</p></div>
       <div class="panel rise" style="--d:.3s"><h3>Guardias de proceso</h3><p class="muted" style="margin-top:6px">Verificaciones que impiden que la documentación y el código se desalineen.</p></div>
@@ -924,7 +958,7 @@ svg .ico { color: var(--accent); } svg .ico.b { color: var(--blue); } svg .ico.g
       <h3 style="margin-bottom:10px">Así se ve una mutación</h3>
       <div class="term">
         <div><span class="dim">código    </span><span class="code-flip" style="display:inline-block;min-width:34ch;vertical-align:top"><span class="flipA">if (cursor &lt; items.length - 1)</span><span class="flipB" style="color:var(--red)">if (cursor &lt;= items.length - 1)</span></span></div>
-        <div style="margin-top:6px"><span class="dim">pruebas   </span><span class="code-flip" style="display:inline-block;min-width:40ch;vertical-align:top"><span class="flipA" style="color:var(--green)">✓ 1006 pasan</span><span class="flipB" style="color:var(--red)">✗ 1 falla: la mutación se detectó</span></span></div>
+        <div style="margin-top:6px"><span class="dim">pruebas   </span><span class="code-flip" style="display:inline-block;min-width:40ch;vertical-align:top"><span class="flipA" style="color:var(--green)">✓ 1102 pasan</span><span class="flipB" style="color:var(--red)">✗ 1 falla: la mutación se detectó</span></span></div>
       </div>
       <p class="muted" style="margin-top:10px;font-size:.88rem">Si ninguna prueba falla, esa línea no estaba realmente protegida y se añade una prueba nueva.</p>
     </div>
@@ -979,7 +1013,7 @@ svg .ico { color: var(--accent); } svg .ico.b { color: var(--blue); } svg .ico.g
       <div class="panel rise">
         <h3 style="margin-bottom:10px">Hecho</h3>
         <div class="chips">
-          <span class="chip g">Memoria local</span><span class="chip g">Búsqueda</span><span class="chip g">Proyectos</span><span class="chip g">Servidor MCP</span><span class="chip g">CLI y HTTP</span><span class="chip g">Git Sync</span><span class="chip g">Doctor</span><span class="chip g">Copilot</span><span class="chip g">Hooks</span><span class="chip g">TUI</span><span class="chip g">Cloud</span><span class="chip g">Panel web</span><span class="chip g">Reconstrucción</span>
+          <span class="chip g">Memoria local</span><span class="chip g">Búsqueda</span><span class="chip g">Proyectos</span><span class="chip g">Servidor MCP</span><span class="chip g">CLI y HTTP</span><span class="chip g">Demonio</span><span class="chip g">Organizaciones</span><span class="chip g">Git Sync</span><span class="chip g">Doctor</span><span class="chip g">Copilot</span><span class="chip g">Hooks</span><span class="chip g">TUI</span><span class="chip g">Cloud</span><span class="chip g">Panel web</span><span class="chip g">Reconstrucción</span>
         </div>
       </div>
       <div class="panel rise" style="--d:.1s">
@@ -996,6 +1030,7 @@ svg .ico { color: var(--accent); } svg .ico.b { color: var(--blue); } svg .ico.g
       <div class="term">
         <div><span class="p">$</span> npm install</div>
         <div><span class="p">$</span> node bin/odin.js setup vscode-copilot</div>
+        <div><span class="p">$</span> node bin/odin.js run -d</div>
         <div><span class="p">$</span> node bin/odin.js tui</div>
       </div>
     </div>
@@ -1009,7 +1044,7 @@ svg .ico { color: var(--accent); } svg .ico.b { color: var(--blue); } svg .ico.g
   <footer class="foot">
     <button type="button" class="nav" id="prev" aria-label="Diapositiva anterior"><svg><use href="#i-left"/></svg></button>
     <div class="prog" aria-hidden="true"><i id="bar"></i></div>
-    <span class="count" id="count" aria-live="polite">1 / 22</span>
+    <span class="count" id="count" aria-live="polite">1 / 23</span>
     <button type="button" class="nav" id="next" aria-label="Diapositiva siguiente"><svg><use href="#i-right"/></svg></button>
   </footer>
 </div>
