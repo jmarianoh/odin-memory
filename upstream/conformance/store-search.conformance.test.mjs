@@ -34,7 +34,7 @@ const OBSERVATIONS = [
   { title: 'Seguridad: tokens', content: 'los tokens se comparan en tiempo constante', type: 'policy' },
   { title: 'Rendimiento de búsqueda', content: 'bm25 con pesos de título 5 y contenido 1', type: 'architecture' },
   { title: 'Puertos de red', content: 'el servidor HTTP escucha en el puerto 7438', type: 'config' },
-  { title: 'Retrospectiva', content: 'qué salió bien: tests; qué mejorar: documentación de puertos', type: 'manual' },
+  { title: 'Retrospectiva', content: 'qué salió bien: tests; qué mejorar: la documentación de los puertos', type: 'manual' }, // más larga que la 7: sin empate de bm25
   { title: '100% cobertura', content: 'la cobertura al 100% no garantiza calidad', type: 'learning' },
   { title: 'snake_case y camelCase', content: 'los payloads JSON usan snake_case', type: 'pattern' },
   // Gemelos: mismo texto, solo difieren en fijado, duplicados o revisiones (el orden depende de los refuerzos).
