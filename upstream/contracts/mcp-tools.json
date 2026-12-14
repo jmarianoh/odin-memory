@@ -8,7 +8,7 @@
     },
     "serverInfo": {
       "name": "engram",
-      "version": "3.6.1-0.20261027201403-ee1d5ade5e56"
+      "version": "dev"
     },
     "instructions": "Engram provides persistent memory that survives across sessions and compactions.\n\nCORE TOOLS (always available — use without ToolSearch):\n  mem_save — save verified durable conclusions, grouped by topic\n  mem_search — find past work, decisions, or context from previous sessions\n  mem_context — get recent history for useful recall or relevant recovery\n  mem_session_summary — significant explicit closure or handoff; ordinary completion does not require it\n  mem_get_observation — get full untruncated content of a search result by ID\n  mem_save_prompt — save user prompt for context\n  mem_current_project — detect current project from cwd (recommended first call)\n  mem_judge — record a verdict on a pending memory conflict (judgment_required flow)\n  mem_compare — persist a semantic verdict you have already judged externally\n\nDEFERRED TOOLS (use ToolSearch when needed):\n  mem_update, mem_review, mem_pin, mem_unpin, mem_suggest_topic_key, mem_session_start, mem_session_end, mem_doctor, mem_capture_passive, mem_stats, mem_delete, mem_timeline, mem_merge_projects, mem_judge_many, mem_session_finalize, mem_consolidate\n\nPROACTIVE SAVE RULE: Persist verified durable knowledge costly to reconstruct; group related conclusions, not every event.\n\n## DELIVERY GUARANTEE\n\nMemory operations are internal bookkeeping, never the user-facing answer. Complete required memory work before composing the completed-task reply; send the complete answer as the final message of the turn with no later tool calls. If memory work fails or needs follow-up, still send the answer.\n\n## CONFLICT SURFACING\n\nAfter mem_save: if judgment_required, prefer mem_judge_many (max 32) with candidates[].judgment_id; never reuse the top-level judgment_id.\nAsk conversationally when confidence < 0.7 OR (relation in\n{supersedes, conflicts_with} AND type in {architecture, policy, decision}); else\nresolve with related | compatible | scoped | not_conflict. Pass evidence from user reply."
   },
@@ -411,7 +411,12 @@
       },
       "description": "List every project known to Engram, with per-project observation/session/prompt counts, ordered by observation count (same view as `engram projects list`). Use for cross-project discovery when the working directory matches no known project: pick the right project, then scope mem_search/mem_context to it. Returns a successful empty list when nothing is stored yet; a store failure returns a tool error.",
       "inputSchema": {
-        "properties": {},
+        "properties": {
+          "org": {
+            "description": "Filter by org — a free-text grouping axis orthogonal to scope. Omit to apply no org filter.",
+            "type": "string"
+          }
+        },
         "required": [],
         "type": "object"
       },
@@ -426,7 +431,7 @@
         "openWorldHint": false
       },
       "defer_loading": true,
-      "description": "Merge explicitly named project variants into one canonical name, including names differing only by '-' versus '_' at matching positions (e.g. 'foo-bar' to 'foo_bar'). Unrelated names are rejected. DESTRUCTIVE — moves all records from source names to the canonical name.",
+      "description": "Merge explicitly named project variants into one canonical name, including ASCII-space, '-' and '_' separator variants (e.g. 'foo bar' to 'foo-bar'). Unrelated names are rejected. DESTRUCTIVE — moves all records from source names to the canonical name.",
       "inputSchema": {
         "properties": {
           "from": {
@@ -533,6 +538,10 @@
             "description": "Backward-compatible alias for content. Prefer content for new clients.",
             "type": "string"
           },
+          "org": {
+            "description": "Optional org — a free-text grouping axis orthogonal to scope. Overrides the org inherited from .engram/config.json for the current directory, if any.",
+            "type": "string"
+          },
           "project": {
             "description": "Optional explicit project for this memory. Accepted only when backed by known context (existing project, matching session, repo config, or ambiguous-project recovery); invalid or unbacked names fail loudly.",
             "type": "string"
@@ -588,6 +597,14 @@
             "description": "The user's prompt text",
             "type": "string"
           },
+          "cwd": {
+            "description": "Alias for directory; directory takes precedence.",
+            "type": "string"
+          },
+          "directory": {
+            "description": "Absolute workspace directory for this call when the server starts elsewhere. Does not replace session or process project authority. Discovery does not bind later writes.",
+            "type": "string"
+          },
           "project": {
             "description": "Optional recovery target only after ambiguous_project. Ignored unless project_choice_reason is user_selected_after_ambiguous_project.",
             "type": "string"
@@ -633,6 +650,10 @@
           },
           "match_mode": {
             "description": "Token matching: \"all\" (default — every token must match, FTS5 AND) or \"any\" (any token matches — broader recall for multi-token queries). Any other value returns an error.",
+            "type": "string"
+          },
+          "org": {
+            "description": "Filter by org — a free-text grouping axis orthogonal to scope. Omit to apply no org filter.",
             "type": "string"
           },
           "project": {

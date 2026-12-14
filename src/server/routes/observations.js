@@ -47,7 +47,7 @@ export function validateSessionProject(ctx, sessionId, projectName) {
 
 const OBSERVATION_BODY = {
   project_provenance: 'any', session_id: 'string', type: 'string', title: 'string', content: 'string', tool_name: 'string', project: 'string',
-  scope: 'string', topic_key: 'string', operation_id: 'string', capture_prompt: 'bool', current_prompt: 'string',
+  scope: 'string', org: 'string', topic_key: 'string', operation_id: 'string', capture_prompt: 'bool', current_prompt: 'string',
 };
 
 export function getSaveResult(ctx) {
@@ -87,7 +87,7 @@ export async function addObservationRoute(ctx) {
   try {
     result = addObservation(ctx.store, {
       project_provenance: provenance, session_id: body.session_id, type: body.type ?? '', title: body.title ?? '', content: body.content,
-      tool_name: body.tool_name, project: body.project ?? '', scope: body.scope, topic_key: body.topic_key, operation_id: body.operation_id,
+      tool_name: body.tool_name, project: body.project ?? '', scope: body.scope, org: body.org, topic_key: body.topic_key, operation_id: body.operation_id,
     });
   } catch (err) {
     if (err.code === 'observation_title_required' || err.code === 'observation_content_required') throw new HttpError(400, err.message);
@@ -155,7 +155,7 @@ export function searchRoute(ctx) {
   if (matchMode !== '' && matchMode !== 'all' && matchMode !== 'any') {
     throw new HttpError(400, `invalid match_mode ${goQuote(matchMode)}: must be "all" or "any"`);
   }
-  const options = { type: query.get('type') ?? '', project: res.project ?? '', scope: query.get('scope') ?? '', limit: queryInt(query, 'limit', 10), match_mode: matchMode };
+  const options = { type: query.get('type') ?? '', project: res.project ?? '', scope: query.get('scope') ?? '', org: goTrim(query.get('org') ?? ''), limit: queryInt(query, 'limit', 10), match_mode: matchMode };
   try {
     if (responseFormat === 'compact') {
       const previews = searchObservationPreviews(ctx.store, text, options);
@@ -171,7 +171,7 @@ export function searchRoute(ctx) {
     const results = searchObservations(ctx.store, text, options);
     sendJson(ctx.res, 200, results.map((r) => ({ ...observationJson(r), rank: r.rank })));
   } catch (err) {
-    throw new HttpError(500, err.message);
+    throw new HttpError(err.code === 'fts_query_too_large' ? 400 : 500, err.message);
   }
 }
 

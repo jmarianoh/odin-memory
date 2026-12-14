@@ -85,7 +85,7 @@ export async function checkLatest(current, { env = process.env, fetch: fetchFn =
 export function shouldCheckForUpdates(args) {
   if (args.length === 0) return false;
   const command = goTrim(args[0]).toLowerCase();
-  if (['mcp', 'serve', 'protocol-mode', 'tui', 'doctor', 'version', '--version', '-v', 'help', '--help', '-h', 'init', 'hook', 'test'].includes(command)) return false;
+  if (['mcp', 'serve', 'run', 'ps', 'stop', 'logs', 'restart', 'protocol-mode', 'tui', 'doctor', 'version', '--version', '-v', 'help', '--help', '-h', 'init', 'hook', 'test'].includes(command)) return false;
   if (command === 'cloud') return args.length < 2 || goTrim(args[1]).toLowerCase() !== 'serve';
   return true;
 }

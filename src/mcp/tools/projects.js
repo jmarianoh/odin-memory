@@ -5,7 +5,7 @@ import { goTrim } from '../../store/text.js';
 import { strArg } from '../args.js';
 import { readProjectErrorResult, respondWithProject } from '../envelope.js';
 import { errorResult, jsonMarshal, textResult } from '../json.js';
-import { captureProjectDetector, resolveReadProject, workingDirectory } from '../projects.js';
+import { captureProjectDetector, inspectOrg, resolveReadProject, workingDirectory } from '../projects.js';
 
 export function currentProject(ctx) {
   return (args) => {
@@ -23,6 +23,8 @@ export function currentProject(ctx) {
       } catch (error) {
         res = { source: 'process_override', error };
       }
+      // El proyecto fijado para el proceso no lee la configuración del repositorio: su organización se consulta aparte.
+      res = { ...res, org: inspectOrg(ctx, cwd) };
     } else {
       res = captureProjectDetector(store)(cwd);
     }
@@ -30,6 +32,7 @@ export function currentProject(ctx) {
       project: res.project ?? '', project_source: res.source ?? '', project_path: res.path ?? '', cwd,
       available_projects: res.available_projects ?? null,
     };
+    if (res.org) envelope.org = res.org;
     if (res.warning) envelope.warning = res.warning;
     if (res.error) envelope.error_hint = res.error.message;
     return textResult(jsonMarshal(envelope));
@@ -37,8 +40,8 @@ export function currentProject(ctx) {
 }
 
 export function listProjects(ctx) {
-  return () => {
-    const projects = listProjectsWithStats(ctx.store);
+  return (args) => {
+    const projects = listProjectsWithStats(ctx.store, goTrim(strArg(args, 'org')));
     return textResult(jsonMarshal({ projects, count: projects.length }));
   };
 }

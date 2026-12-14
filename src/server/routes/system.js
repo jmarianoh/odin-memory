@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { activeCompatibility, stats } from '../../store/index.js';
+import { activeCompatibility } from '../../store/index.js';
 import { jsonMarshal } from '../../mcp/json.js';
 import { HttpError, sendJson } from '../http.js';
 import { projectOrThrow } from '../project.js';
@@ -11,7 +11,8 @@ const CONTRACT_ID = 'odin-memory.http-runtime/v1';
 
 export function healthRoute(ctx) {
   try {
-    stats(ctx.store);
+    // Lectura acotada: basta con que las tablas principales respondan.
+    ctx.store.db.get('SELECT EXISTS(SELECT 1 FROM sessions), EXISTS(SELECT project, created_at, deleted_at FROM observations), EXISTS(SELECT 1 FROM user_prompts)');
   } catch {
     throw new HttpError(500, 'health check failed');
   }
@@ -21,6 +22,7 @@ export function healthRoute(ctx) {
     version: ctx.version,
     instance_id: ctx.store.instanceId,
     capabilities: { isolated_session_registration: true, root_session_resume: true, runtime_session_resolution: true },
+    ...(ctx.daemonToken !== '' && { daemon_token: ctx.daemonToken }),
   });
 }
 

@@ -1,6 +1,6 @@
 import { resolve } from '../project/resolution.js';
 import { processOverride } from '../project/detect.js';
-import { detectProject, projectExists, stats } from '../store/index.js';
+import { detectProject, inspectProject, projectExists, stats } from '../store/index.js';
 import { goTrim } from '../store/text.js';
 import { invalidExplicitProject, unknownProject } from './errors.js';
 
@@ -9,6 +9,9 @@ export const captureProjectDetector = (store) => (dir) => detectProject(store, d
 
 /** Directorio de trabajo del proceso (inyectable en pruebas con `ctx.cwd`). */
 export const workingDirectory = (ctx) => (ctx.cwd ? ctx.cwd() : process.cwd());
+
+/** Organización declarada en la configuración más cercana a `directory` (`''` si no hay); no crea el vínculo del repositorio. */
+export const inspectOrg = (ctx, directory = workingDirectory(ctx)) => inspectProject(ctx.store, directory).org ?? '';
 
 /** Valor a citar en un error: el proyecto explícito o, si no, el del proceso. */
 export function firstProjectValue(explicit, defaultProject, env = process.env) {

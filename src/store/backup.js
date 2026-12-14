@@ -143,7 +143,7 @@ export function exportToJsonValue(data) {
     };
     withOptional(obs, o, ['tool_name', 'project']);
     obs.scope = o.scope;
-    withOptional(obs, o, ['topic_key']);
+    withOptional(obs, o, ['org', 'topic_key']);
     obs.revision_count = o.revision_count;
     obs.duplicate_count = o.duplicate_count;
     withOptional(obs, o, ['last_seen_at', 'review_after', 'superseded_by_sync_id']);
@@ -263,7 +263,7 @@ export function parseExportData(source) {
       id: integer(o.id, `${path}.id`), sync_id: text(o.sync_id, `${path}.sync_id`), session_id: text(o.session_id, `${path}.session_id`),
       type: text(o.type, `${path}.type`), title: text(o.title, `${path}.title`), content: text(o.content, `${path}.content`),
       tool_name: optionalText(o.tool_name, `${path}.tool_name`), project: optionalText(o.project, `${path}.project`),
-      scope: text(o.scope, `${path}.scope`), topic_key: optionalText(o.topic_key, `${path}.topic_key`),
+      scope: text(o.scope, `${path}.scope`), org: optionalText(o.org, `${path}.org`), topic_key: optionalText(o.topic_key, `${path}.topic_key`),
       revision_count: integer(o.revision_count, `${path}.revision_count`), duplicate_count: integer(o.duplicate_count, `${path}.duplicate_count`),
       last_seen_at: optionalText(o.last_seen_at, `${path}.last_seen_at`), review_after: optionalText(o.review_after, `${path}.review_after`),
       superseded_by_sync_id: optionalText(o.superseded_by_sync_id, `${path}.superseded_by_sync_id`),
@@ -432,8 +432,8 @@ export function importData(store, data) {
         const revisionCount = obs.revision_count <= 0 ? existing.revision_count : obs.revision_count;
         const duplicateCount = obs.duplicate_count <= 0 ? existing.duplicate_count : obs.duplicate_count;
         db.run(
-          `UPDATE observations SET session_id = ?, type = ?, title = ?, content = ?, tool_name = CAST(? AS TEXT), project = ?, scope = ?, topic_key = ?, normalized_hash = ?, revision_count = ?, duplicate_count = ?, last_seen_at = ?, review_after = ?, pinned = ?, created_at = ?, updated_at = ?, deleted_at = ? WHERE id = ?`,
-          obs.session_id, obs.type, obs.title, obs.content, obs.tool_name, obs.project, scope, topicKey, hashNormalized(obs.content),
+          `UPDATE observations SET session_id = ?, type = ?, title = ?, content = ?, tool_name = CAST(? AS TEXT), project = ?, scope = ?, org = ?, topic_key = ?, normalized_hash = ?, revision_count = ?, duplicate_count = ?, last_seen_at = ?, review_after = ?, pinned = ?, created_at = ?, updated_at = ?, deleted_at = ? WHERE id = ?`,
+          obs.session_id, obs.type, obs.title, obs.content, obs.tool_name, obs.project, scope, obs.org ?? existing.org, topicKey, hashNormalized(obs.content),
           revisionCount, duplicateCount, obs.last_seen_at, obs.review_after, dbBool(obs.pinned), createdAt, obs.updated_at, obs.deleted_at, existing.id,
         );
         preserveObservationProvenance(db, syncId, obs.superseded_by_sync_id);
@@ -441,10 +441,10 @@ export function importData(store, data) {
         continue;
       }
       const res = db.run(
-        `INSERT INTO observations (sync_id, session_id, type, title, content, tool_name, project, scope, topic_key, normalized_hash, revision_count, duplicate_count, last_seen_at, review_after, pinned, created_at, updated_at, deleted_at)
-         SELECT ?, ?, ?, ?, ?, ?, CAST(? AS TEXT), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+        `INSERT INTO observations (sync_id, session_id, type, title, content, tool_name, project, scope, org, topic_key, normalized_hash, revision_count, duplicate_count, last_seen_at, review_after, pinned, created_at, updated_at, deleted_at)
+         SELECT ?, ?, ?, ?, ?, ?, ?, CAST(? AS TEXT), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
          WHERE NOT EXISTS (SELECT 1 FROM observations WHERE sync_id = ?)`,
-        syncId, obs.session_id, obs.type, obs.title, obs.content, obs.tool_name, obs.project, scope, topicKey, hashNormalized(obs.content),
+        syncId, obs.session_id, obs.type, obs.title, obs.content, obs.tool_name, obs.project, scope, obs.org, topicKey, hashNormalized(obs.content),
         Math.max(obs.revision_count, 1), Math.max(obs.duplicate_count, 1), obs.last_seen_at, obs.review_after, dbBool(obs.pinned),
         obs.created_at, obs.updated_at, obs.deleted_at, syncId,
       );

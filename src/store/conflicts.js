@@ -1,7 +1,7 @@
 import { normalizeProject } from '../project/canonical.js';
 import { StoreError } from './errors.js';
 import { RELATION, VALID_RELATION_VERBS, findCandidates, isValidConfidence, judgeBySemantic } from './relations.js';
-import { candidateTerms, goTrim, newSyncId } from './text.js';
+import { candidateTerms, goTrim, newSyncId, validateFtsQueryLength } from './text.js';
 
 /** Observaciones inspeccionadas como máximo por página de escaneo. */
 export const DEFAULT_SCAN_LIMIT = 100;
@@ -166,6 +166,7 @@ const placeholders = (n) => Array.from({ length: n }, () => '?').join(',');
 function scanCandidateBatch(store, sources, candidateLimit) {
   const result = new Map();
   if (sources.length === 0) return result;
+  for (const src of sources) validateFtsQueryLength(src.title);
   const { db } = store;
 
   const termRowids = new Map();
@@ -285,7 +286,8 @@ export async function scanProject(store, opts, allProjects = false) {
 
   const snippet = (syncId) => {
     const r = db.get("SELECT id, title, type, ifnull(content,'') AS content FROM observations WHERE sync_id = ?", syncId);
-    return { id: r ? Number(r.id) : 0, sync_id: syncId, title: r?.title ?? '', type: r?.type ?? '', content: r?.content ?? '' };
+    if (!r) (store.config.log ?? (() => {}))(`[store] ScanProject: snippet obs=${syncId}: not found`);
+    return r ? { id: Number(r.id), sync_id: syncId, title: r.title, type: r.type, content: r.content } : null;
   };
   const semanticPairs = [];
   const semanticKeys = new Set();
@@ -308,6 +310,7 @@ export async function scanProject(store, opts, allProjects = false) {
 
     if (opts.semantic) {
       const source = snippet(obs.sync_id);
+      if (!source) continue;
       for (const c of candidates) {
         const key = pairKey(obs.sync_id, c.sync_id);
         if (semanticKeys.has(key)) continue;
@@ -315,7 +318,9 @@ export async function scanProject(store, opts, allProjects = false) {
           result.capped = true;
           break scan;
         }
-        semanticPairs.push({ source, candidate: snippet(c.sync_id) });
+        const candidate = snippet(c.sync_id);
+        if (!candidate) continue;
+        semanticPairs.push({ source, candidate });
         semanticKeys.add(key);
       }
       continue;

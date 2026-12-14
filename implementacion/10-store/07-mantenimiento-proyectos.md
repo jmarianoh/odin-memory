@@ -40,7 +40,7 @@ Recorta cada fuente con `goTrim`, descarta las vacías, las iguales a `canonical
 
 `mergeProjects(store, sources, canonical)` (modo normal) y `mergeExplicitProjectVariants(store, sources, canonical)` (modo explícito) → `{ canonical, sources_merged, observations_updated, sessions_updated, prompts_updated }`:
 1. `canonical` normalizado: vacío → `canonical project name must not be empty`; `inbox` → `reserved inbox project cannot be a merge destination`.
-2. Cada origen se normaliza: vacío → `source project name must not be empty`; no fusionable → en modo explícito `source project "<origen>" must normalize to canonical project "<canonical>" or differ only by corresponding '-' and '_' separators`, en modo normal `source project "<origen>" must normalize to canonical project "<canonical>"`. Todos son `invalid_project_merge`. La validación ocurre antes de escribir.
+2. Cada origen se normaliza: vacío → `source project name must not be empty`; no fusionable → en modo explícito `source project "<origen>" must normalize to canonical project "<canonical>" or differ only by ASCII spaces, '-' and '_' separators` (en modo explícito son fusionables los nombres iguales al quitar espacios ASCII, `-` y `_`), en modo normal `source project "<origen>" must normalize to canonical project "<canonical>"`. Todos son `invalid_project_merge`. La validación ocurre antes de escribir.
 3. En `writeTransaction`, para cada origen sin repetir (por el texto de entrada):
    - En modo explícito: cuenta como en la vista previa (con `goTrim(origen)`); suma 0 → `source project "<nombre>" does not exist`. Guarda si hay identidad de sincronización (inscripción o mutaciones pendientes).
    - Si el origen es igual al canónico o no tiene variantes, pasa al siguiente.
@@ -57,7 +57,7 @@ Nombre vacío → `project_name_required`. Si `countObservationsForProject` (obs
 
 `project = goTrim(project)`; vacío → `project_name_required`. En `writeTransaction`:
 1. Cuenta sesiones y observaciones (también borradas) con `project = ?`; ambas 0 → `project_not_found` con detalle `"<project>"` (mensaje `project not found: "<project>"`).
-2. **Duro**: `UPDATE memory_relations SET judgment_status = 'orphaned', updated_at = datetime('now') WHERE source_id IN (SELECT sync_id FROM observations WHERE project = ?) OR target_id IN (…)`; `DELETE FROM observations WHERE project = ?` (cuenta = `observations_deleted`). **Suave**: `UPDATE observations SET deleted_at = datetime('now'), updated_at = datetime('now') WHERE project = ? AND deleted_at IS NULL`.
+2. **Duro**: `UPDATE memory_relations SET judgment_status = 'orphaned', updated_at = datetime('now') WHERE source_id IN (SELECT sync_id FROM observations WHERE project = ?) OR target_id IN (…)`; `DELETE FROM observations WHERE project = ?` (cuenta = `observations_deleted`). **Suave**: `UPDATE observations SET deleted_at = ?, updated_at = ? WHERE project = ? AND deleted_at IS NULL` (la misma marca `now()` en ambas).
 3. `DELETE FROM user_prompts WHERE project = ?` (`prompts_deleted`).
 4. Solo en el borrado duro: `DELETE FROM sessions WHERE project = ? AND NOT EXISTS (observaciones de la sesión) AND NOT EXISTS (prompts de la sesión)` (`sessions_deleted`; una sesión con registros de otro proyecto se conserva) y `recordDeleteTombstone(db, 'project', normalizeProject(project), '', project, now())`. El borrado suave **no** borra sesiones ni deja lápida.
 

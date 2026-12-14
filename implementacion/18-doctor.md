@@ -83,6 +83,7 @@ Lee las observaciones activas con tipo, título o contenido en blanco y las muta
 - Mutación en cuarentena: `info`, `sync_mutation_quarantined` (evidencia, no bloquea).
 - Mutación sustituida: con razón, evidencia y fecha → `info`, `sync_mutation_superseded`; si falta alguno → `blocking`, `sync_mutation_superseded_evidence_incomplete`.
 - El resto se valida con `validateSyncMutationPayload`; si falla → `blocking` con su `reason_code` y `message`.
+- Si hay algún proyecto inscrito y la columna `project` de una mutación válida está vacía o tiene espacios en los extremos → `blocking`, `sync_mutation_project_invalid`, `Pending cloud mutation has an empty or padded project column.`, `missing_fields: ["mutation.project"]`: el envío la rechaza. Su pista de reparación no lleva `--project` (solo la reparación sin acotar alcanza esas filas) y no se repite como proyecto no inscrito. Sin nube una fila sin proyecto es legítima. Con el diagnóstico acotado, las mutaciones se comparan por proyecto **normalizado**, para no perder las mal escritas.
 - El atraso de mutaciones de proyectos **no inscritos** (`non_enrolled_pending_mutations`, `blocking`) solo se evalúa si hay al menos un proyecto inscrito: en un equipo solo local el diario guarda todo sin inscribir y eso es lo normal.
 - Los bloqueantes encabezan el resumen; la evidencia correcta es `{corrupt_source_observations, pending_mutations_evaluated, terminal_mutations?}`.
 

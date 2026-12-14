@@ -1,29 +1,71 @@
-import { basename } from 'node:path';
+import { statSync } from 'node:fs';
+import { basename, isAbsolute } from 'node:path';
 import { canonicalizeProjectName, normalizeProject } from '../../project/canonical.js';
 import { SOURCE_USER_SELECTED_AFTER_AMBIGUOUS_PROJECT } from '../../project/detect.js';
 import {
   SESSION_OWNERSHIP_SHARED, addObservation, addPrompt, contentTruncation, endSession, getObservation, observationState, passiveCapture,
   registerSessionWithProvenance,
 } from '../../store/index.js';
+import { fsErrorText } from '../../runtime/fs-error.js';
 import { goTrim, truncate } from '../../store/text.js';
 import { strArg } from '../args.js';
 import { addErrorMetadata, defaultSessionId, errorWithMeta, respondWithProject, writeProjectErrorResult } from '../envelope.js';
 import { errorResult, goQuote } from '../json.js';
-import { captureProjectDetector, workingDirectory } from '../projects.js';
+import { captureProjectDetector, inspectOrg, workingDirectory } from '../projects.js';
 import { captureProjectEvidence, ensureImplicitSession, resolveFallbackSessionId, runtimeSessionDirectory } from '../session-helpers.js';
 import { truncationWarning } from '../warnings.js';
 import {
-  resolveSaveWriteProjectWithProcessOverride, resolveWriteProject, resolveWriteProjectWithChoiceAndProcessOverride,
+  processProjectResult, resolveSaveWriteProjectWithProcessOverride, resolveWriteProject, resolveWriteProjectWithChoice,
+  resolveWriteProjectWithChoiceAndProcessOverride,
   resolveWriteProjectWithProcessOverride,
 } from '../write-projects.js';
 import { prepareWriteProject, recoveryTokenValidator } from '../write-support.js';
 
 const SELECTED = SOURCE_USER_SELECTED_AFTER_AMBIGUOUS_PROJECT;
 
+/**
+ * Directorio de trabajo propio de una llamada (`directory` o su alias `cwd`); `''`
+ * si no se indica. Solo vale para esa llamada: no cambia el del proceso.
+ * @throws {Error}
+ */
+function promptWorkspaceDirectory(args) {
+  for (const key of ['directory', 'cwd']) {
+    const directory = args[key];
+    if (directory === undefined) continue;
+    if (typeof directory !== 'string') throw new Error(`${key} must be a string`);
+    if (goTrim(directory) === '') continue;
+    if (!isAbsolute(directory)) throw new Error(`${key} must be an absolute directory`);
+    let info;
+    try {
+      info = statSync(directory);
+    } catch (err) {
+      throw new Error(`${key} is unavailable: ${fsErrorText(err, directory)}`, { cause: err });
+    }
+    if (!info.isDirectory()) throw new Error(`${key} must name a directory`);
+    return directory;
+  }
+  return '';
+}
+
+/** Proyecto de un prompt: el fijado para el proceso o, si la llamada trae directorio, el de ese directorio. */
+function resolvePromptProject(ctx, hasWorkspace, projectChoice, reason, validate) {
+  if (!hasWorkspace) return resolveWriteProjectWithChoiceAndProcessOverride(ctx, projectChoice, reason, validate);
+  const fixed = processProjectResult(ctx);
+  return fixed.ok ? fixed : resolveWriteProjectWithChoice(ctx, projectChoice, reason, validate);
+}
+
 export function savePromptTool(ctx) {
   return (args) => {
     const { store, activity, config } = ctx;
     const content = strArg(args, 'content');
+    let workspace;
+    try {
+      workspace = promptWorkspaceDirectory(args);
+    } catch (err) {
+      return errorResult(`Invalid workspace directory: ${err.message}`);
+    }
+    // La autoridad de una sesión explícita se resuelve con `ctx`; el directorio de la llamada solo afecta al resto.
+    const local = workspace === '' ? ctx : { ...ctx, cwd: () => workspace };
     let sessionId = strArg(args, 'session_id');
     let projectChoice = strArg(args, 'project');
     let reason = strArg(args, 'project_choice_reason');
@@ -43,7 +85,7 @@ export function savePromptTool(ctx) {
       }
       outcome = resolveSaveWriteProjectWithProcessOverride(ctx, projectChoice, goTrim(projectChoice) !== '', reason, sessionId, validate);
     } else {
-      outcome = resolveWriteProjectWithChoiceAndProcessOverride(ctx, projectChoice, reason, validate);
+      outcome = resolvePromptProject(local, workspace !== '', projectChoice, reason, validate);
     }
     if (outcome.err) return writeProjectErrorResult(activity, recoverySessionId, outcome.res, outcome.err);
     const res = outcome.res;
@@ -51,15 +93,15 @@ export function savePromptTool(ctx) {
 
     if (sessionId === '') {
       try {
-        sessionId = resolveFallbackSessionId(ctx, project, captureProjectEvidence(ctx, res, sessionId, projectChoice, config.defaultProject));
+        sessionId = resolveFallbackSessionId(local, project, captureProjectEvidence(local, res, sessionId, projectChoice, config.defaultProject));
       } catch (err) {
         return errorResult(`Failed to save prompt: ${err.message}`);
       }
     }
 
     // La evidencia se captura antes de registrar, para que una sesión implícita nueva la conserve.
-    const provenance = captureProjectEvidence(ctx, res, sessionId, projectChoice, config.defaultProject);
-    ensureImplicitSession(ctx, sessionId, project, provenance);
+    const provenance = captureProjectEvidence(local, res, sessionId, projectChoice, config.defaultProject);
+    ensureImplicitSession(local, sessionId, project, provenance);
 
     const truncation = contentTruncation(store, content);
     try {
@@ -100,7 +142,7 @@ export function sessionSummaryTool(ctx) {
     try {
       ({ id: savedId } = addObservation(store, {
         project_provenance: captureProjectEvidence(ctx, res, sessionId, projectChoice, config.defaultProject),
-        session_id: sessionId, type: 'session_summary', title: `Session summary: ${project}`, content, project,
+        session_id: sessionId, type: 'session_summary', title: `Session summary: ${project}`, content, project, org: inspectOrg(ctx),
       }));
     } catch (err) {
       return errorResult(`Failed to save session summary: ${err.message}`);

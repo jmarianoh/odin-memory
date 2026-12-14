@@ -1,5 +1,5 @@
 import { normalizeProject } from '../../project/canonical.js';
-import { formatContext, limitContextBytes, stats } from '../../store/index.js';
+import { formatContext, limitContextBytes, stats, statsProject } from '../../store/index.js';
 import { goTrim, byteLength } from '../../store/text.js';
 import { strArg, boolArg } from '../args.js';
 import { defaultSessionId, readProjectErrorResult, respondWithProject } from '../envelope.js';
@@ -39,8 +39,8 @@ export function contextTool(ctx) {
     const sessionId = defaultSessionId(project);
     activity.recordToolCall(sessionId);
     const maxBytes = memContextMaxBytes(args.max_bytes);
-    const global = stats(store);
-    let suffix = `\n---\nMemory stats: ${global.total_sessions} sessions, ${global.total_observations} observations across projects: ${formatContextProjects(global.projects)}`;
+    const counts = contextProject === '' ? stats(store) : statsProject(store, contextProject);
+    let suffix = `\n---\nMemory stats: ${counts.total_sessions} sessions, ${counts.total_observations} observations across projects: ${formatContextProjects(counts.projects)}`;
     suffix += activity.nudgeIfNeeded(sessionId, project);
     const budget = Math.max(1, maxBytes - byteLength(suffix));
     const context = formatContext(store, contextProject, scope, {

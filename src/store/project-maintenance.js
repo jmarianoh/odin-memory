@@ -74,11 +74,11 @@ export function migrateProject(store, oldName, newName) {
   });
 }
 
-/** Un origen es fusionable si normaliza al canónico o, en modo explícito, difiere solo en `-`/`_`. */
+/** Un origen es fusionable si normaliza al canónico o, en modo explícito, difiere solo en espacios ASCII, `-` y `_`. */
 function mergeEligible(source, canonical, explicit) {
   if (source === canonical) return true;
   if (!explicit) return false;
-  const strip = (name) => name.replace(/[-_]/g, '');
+  const strip = (name) => name.replace(/[-_ ]/g, '');
   return strip(source) === strip(canonical) && source !== canonical;
 }
 
@@ -158,7 +158,7 @@ function merge(store, sources, canonical, explicit) {
     if (!mergeEligible(n, canonical, explicit)) {
       throw fail(
         explicit
-          ? `source project ${q(source)} must normalize to canonical project ${q(canonical)} or differ only by corresponding '-' and '_' separators`
+          ? `source project ${q(source)} must normalize to canonical project ${q(canonical)} or differ only by ASCII spaces, '-' and '_' separators`
           : `source project ${q(source)} must normalize to canonical project ${q(canonical)}`,
       );
     }
@@ -264,8 +264,9 @@ export function deleteProject(store, project, hardDelete = false) {
       );
       result.observations_deleted = Number(db.run('DELETE FROM observations WHERE project = ?', project).changes);
     } else {
+      const deletedAt = now();
       result.observations_deleted = Number(
-        db.run("UPDATE observations SET deleted_at = datetime('now'), updated_at = datetime('now') WHERE project = ? AND deleted_at IS NULL", project).changes,
+        db.run('UPDATE observations SET deleted_at = ?, updated_at = ? WHERE project = ? AND deleted_at IS NULL', deletedAt, deletedAt, project).changes,
       );
     }
     result.prompts_deleted = Number(db.run('DELETE FROM user_prompts WHERE project = ?', project).changes);

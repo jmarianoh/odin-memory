@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { StoreError } from './errors.js';
 
 // Espacio según Go (`unicode.IsSpace`): ASCII, U+0085, U+00A0 y categorías Zs/Zl/Zp.
 // No incluye U+FEFF, que `\s` de JavaScript sí trata como espacio.
@@ -171,6 +172,24 @@ export function searchTerms(query) {
 /** true si algún término tiene menos de 3 caracteres (el índice trigram no lo cubre). */
 export function hasShortFtsTerm(query) {
   return searchTerms(query).some((t) => [...t].length < 3);
+}
+
+const MAX_FTS_QUERY_BYTES = 65_536;
+// Por debajo del número de términos con el que SQLite rechaza la expresión LIKE.
+const MAX_SHORT_TERM_QUERY_TERMS = 768;
+
+const queryTooLarge = (got, max) => new StoreError('fts_query_too_large', `fts query too large: got ${got}; maximum is ${max}; shorten the query and retry`);
+
+/** Rechaza consultas de más de 65 536 bytes antes de trocearlas. */
+export function validateFtsQueryLength(query) {
+  const bytes = byteLength(query);
+  if (bytes > MAX_FTS_QUERY_BYTES) throw queryTooLarge(`${bytes} bytes`, `${MAX_FTS_QUERY_BYTES} bytes`);
+}
+
+/** Rechaza búsquedas con LIKE (algún término corto) de más de 768 términos. */
+export function validateShortTermQuery(query) {
+  const terms = searchTerms(query).length;
+  if (terms > MAX_SHORT_TERM_QUERY_TERMS) throw queryTooLarge(`${terms} terms`, `${MAX_SHORT_TERM_QUERY_TERMS} terms for short-term search`);
 }
 
 /** Escapa `\`, `%` y `_` para un LIKE con `ESCAPE '\'`. */

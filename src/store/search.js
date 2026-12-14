@@ -4,6 +4,7 @@ import { observationState } from './observations.js';
 import { getSession } from './sessions.js';
 import {
   escapeLike, hasShortFtsTerm, normalizeScope, sanitizeFts, sanitizeFtsCandidates, searchTerms,
+  validateFtsQueryLength, validateShortTermQuery,
 } from './text.js';
 
 // Ponderaciones de la clasificación FTS: título 5, contenido 1, topic_key 3.
@@ -23,10 +24,10 @@ const DIRECT_MATCH_RANK = -1000;
 const PREVIEW_CHARS = 300;
 
 const FULL_COLUMNS = `o.id, ifnull(o.sync_id, '') AS sync_id, o.session_id, o.type, o.title, o.content, o.tool_name, o.project,
-  o.scope, o.topic_key, o.revision_count, o.duplicate_count, o.last_seen_at, o.review_after, o.pinned, o.created_at, o.updated_at, o.deleted_at, o.superseded_by_sync_id`;
+  o.scope, o.org, o.topic_key, o.revision_count, o.duplicate_count, o.last_seen_at, o.review_after, o.pinned, o.created_at, o.updated_at, o.deleted_at, o.superseded_by_sync_id`;
 const PREVIEW_COLUMNS = `o.id, ifnull(o.sync_id, '') AS sync_id, o.type, o.title,
   substr(o.content, 1, ${PREVIEW_CHARS}) AS preview, length(o.content) > ${PREVIEW_CHARS} AS truncated,
-  o.project, o.topic_key, o.scope, o.review_after, o.pinned, o.created_at`;
+  o.project, o.topic_key, o.scope, o.org, o.review_after, o.pinned, o.created_at`;
 
 const toResult = (row) => ({ ...row, pinned: Boolean(row.pinned), ...(row.truncated !== undefined && { truncated: Boolean(row.truncated) }) });
 
@@ -35,6 +36,7 @@ const toResult = (row) => ({ ...row, pinned: Boolean(row.pinned), ...(row.trunca
  * @property {string} [type]
  * @property {string} [project] se normaliza; filtro sin distinguir mayúsculas
  * @property {string} [scope]
+ * @property {string} [org] coincidencia exacta
  * @property {number} [limit] por defecto 10, tope `maxSearchResults`
  * @property {'all'|'any'} [match_mode] `all` (por defecto) exige todos los términos; `any`, alguno
  */
@@ -53,6 +55,7 @@ function prepare(store, opts) {
       type: opts.type ?? '',
       project: normalizeProject(opts.project ?? '').normalized,
       scope: opts.scope ?? '',
+      org: opts.org ?? '',
     },
   };
 }
@@ -70,6 +73,10 @@ function withFilters(sql, args, filters) {
   if (filters.scope !== '') {
     sql += ' AND o.scope = ?';
     args.push(normalizeScope(filters.scope));
+  }
+  if (filters.org !== '') {
+    sql += ' AND o.org = ?';
+    args.push(filters.org);
   }
   return sql;
 }
@@ -111,18 +118,7 @@ function likeQuery(columns, query, mode, filters, limit) {
 function directTopicQuery(columns, query, filters, limit) {
   const args = [query];
   let sql = `SELECT ${columns} FROM observations o WHERE o.topic_key = ? AND o.deleted_at IS NULL`;
-  if (filters.type !== '') {
-    sql += ' AND o.type = ?';
-    args.push(filters.type);
-  }
-  if (filters.project !== '') {
-    sql += ' AND LOWER(o.project) = ?';
-    args.push(filters.project);
-  }
-  if (filters.scope !== '') {
-    sql += ' AND o.scope = ?';
-    args.push(normalizeScope(filters.scope));
-  }
+  sql = withFilters(sql, args, filters);
   sql += ' ORDER BY o.updated_at DESC LIMIT ?';
   args.push(limit);
   return { sql, args };
@@ -130,6 +126,7 @@ function directTopicQuery(columns, query, filters, limit) {
 
 function runSearch(store, query, opts, columns, { allowAnyEncoding }) {
   const { mode, limit, filters } = prepare(store, opts);
+  validateFtsQueryLength(query);
   const results = [];
   const seen = new Set();
 
@@ -147,6 +144,7 @@ function runSearch(store, query, opts, columns, { allowAnyEncoding }) {
 
   let q;
   if (hasShortFtsTerm(query)) {
+    validateShortTermQuery(query);
     q = likeQuery(columns, query, mode, filters, limit);
   } else {
     const expression = mode === 'any' && allowAnyEncoding ? sanitizeFtsCandidates(query) : sanitizeFts(query);
@@ -175,6 +173,9 @@ function runSearch(store, query, opts, columns, { allowAnyEncoding }) {
  *    (`all`) o por OR (`any`), ordenadas por `bm25` ponderado con refuerzos por
  *    fijado, recencia y estabilidad. `rank` es el `bm25` sin reforzar.
  * Las coincidencias directas no se repiten y el total se recorta a `limit`.
+ *
+ * Una consulta de más de 65 536 bytes, o de más de 768 términos en el caso 2, se
+ * rechaza con el código `fts_query_too_large`.
  *
  * @param {import('./store.js').Store} store
  * @param {string} query
@@ -211,7 +212,7 @@ export function timeline(store, observationId, before = 5, after = 5) {
   after = after > 0 ? after : 5;
   const focusRow = store.db.get(
     `SELECT id, ifnull(sync_id, '') AS sync_id, session_id, type, title, content, tool_name, project,
-       scope, topic_key, revision_count, duplicate_count, last_seen_at, review_after, pinned, created_at, updated_at, deleted_at, superseded_by_sync_id
+       scope, org, topic_key, revision_count, duplicate_count, last_seen_at, review_after, pinned, created_at, updated_at, deleted_at, superseded_by_sync_id
      FROM observations WHERE id = ? AND deleted_at IS NULL`,
     observationId,
   );

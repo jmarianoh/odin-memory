@@ -1,4 +1,5 @@
 import { normalizeProject } from '../project/canonical.js';
+import { now } from '../timeutil/index.js';
 import { listObservationRequiredFieldRows, listPendingProjectMutations, SYNC_MUTATION_DISPOSITION, validateSyncMutationPayload } from './diagnostic.js';
 import { DEFAULT_SYNC_TARGET_KEY, SYNC_INBOX_TARGET_KEY } from './schema.js';
 import { SYNC_ENTITY, SYNC_OP_DELETE, SYNC_OP_UPSERT, SYNC_SOURCE_LOCAL, journalMutation } from './journal.js';
@@ -6,12 +7,13 @@ import { backupSqlite } from './repair.js';
 import { refreshProjectSyncLifecycle, refreshSyncLifecycle } from './sync-queue.js';
 import { normalizeSyncTargetKey } from './sync-state.js';
 import { validateObservationTitle } from './observations.js';
+import { SESSION_OWNERSHIP_PROJECT_OWNED } from './sessions.js';
 import { goTrim, stripPrivateTags, truncate } from './text.js';
 import { evaluateMutationForRepair } from './cloud-upgrade.js';
 
 /**
  * Reparaciones del diario de mutaciones que ejecuta `odin doctor repair --check sync_mutation_required_fields`:
- * directorios de sesión, títulos de observación, sustitución de altas obsoletas, cuarentena de lo irreparable y títulos de origen.
+ * proyectos y directorios de sesión, títulos de observación, sustitución de altas obsoletas, cuarentena de lo irreparable y títulos de origen.
  */
 
 const canonical = (project) => goTrim(normalizeProject(project ?? '').normalized);
@@ -22,6 +24,42 @@ const pendingRows = (db, project, extra = '') => {
   );
   return rows.map((r) => ({ ...r, seq: Number(r.seq) }));
 };
+
+// ─── Proyectos de sesión ────────────────────────────────────────────────────
+
+/**
+ * Repone el proyecto vacío de las sesiones pendientes cuya carga está completa y
+ * coincide con la sesión local. Solo con la nube en uso; no toca la carga.
+ */
+export function repairPendingSessionProjects(store, project, apply) {
+  const name = canonical(project);
+  const actions = [];
+  const run = (db) => {
+    if (Number(db.get('SELECT count(*) AS n FROM sync_enrolled_projects').n) === 0) return;
+    for (const mutation of pendingRows(db, '', " AND project = '' AND entity = 'session' AND op = 'upsert'")) {
+      if (validateSyncMutationPayload(mutation.entity, mutation.op, mutation.payload, mutation.entity_key).reason_code) continue;
+      let body;
+      try {
+        body = JSON.parse(mutation.payload);
+      } catch {
+        continue;
+      }
+      if (body?.id !== mutation.entity_key || goTrim(body.directory ?? '') === '') continue;
+      const local = db.get("SELECT project, ifnull(directory, '') AS directory FROM sessions WHERE id = ?", body.id);
+      const owner = canonical(local?.project);
+      if (owner === '' || canonical(body.project) !== owner || goTrim(local.directory) !== body.directory || (name !== '' && name !== owner)) continue;
+      if (!evaluateMutationForRepair(db, mutation).canRepair) continue;
+      if (apply) {
+        const res = db.run("UPDATE sync_mutations SET project = ? WHERE seq = ? AND target_key = ? AND project = '' AND acked_at IS NULL AND disposition = 'pending'", owner, mutation.seq, DEFAULT_SYNC_TARGET_KEY);
+        if (Number(res.changes) !== 1) throw new Error(`restore session mutation project for seq ${mutation.seq}`);
+      }
+      actions.push({ seq: mutation.seq, project: owner, entity_key: mutation.entity_key });
+    }
+  };
+  if (apply) store.db.writeTransaction(run);
+  else store.db.readTransaction(run);
+  return actions;
+}
 
 // ─── Directorios de sesión ──────────────────────────────────────────────────
 
@@ -53,8 +91,10 @@ export function repairPendingSessionDirectories(store, project, apply) {
           continue;
         }
         if (body === null || typeof body !== 'object' || goTrim(body.directory ?? '') !== '' || goTrim(body.id ?? '') === '' || body.id !== mutation.entity_key) continue;
-        const local = db.get('SELECT project FROM sessions WHERE id = ?', body.id);
-        if (!local) continue;
+        // Una sesión con propiedad de proyecto puede no tener directorio: no hay nada que reponer.
+        if (goTrim(body.ownership_mode ?? '') === SESSION_OWNERSHIP_PROJECT_OWNED) continue;
+        const local = db.get("SELECT project, ifnull(ownership_mode, '') AS mode FROM sessions WHERE id = ?", body.id);
+        if (!local || goTrim(local.mode) === SESSION_OWNERSHIP_PROJECT_OWNED) continue;
         if (canonical(local.project) !== c || (mutation.project !== '' && canonical(mutation.project) !== c)) continue;
         const evaluation = evaluateMutationForRepair(db, mutation);
         if (!evaluation.canRepair || !evaluation.repairedPayload) continue;
@@ -277,17 +317,34 @@ function orderedFinding(f) {
 
 /** Aparta del envío (sin acusar, reescribir ni borrar) las mutaciones pendientes que el validador heredado prueba irreparables. */
 export function quarantineIrreparableSyncMutations(store, targetKey, project, apply) {
+  return quarantine(store, targetKey, project, apply).report;
+}
+
+/**
+ * Un tramo de como mucho 100 filas posteriores a `afterSeq`, para que el ciclo
+ * automático no recorra el diario entero en una sola transacción.
+ * @returns {{ report: object, nextSeq: number }} `nextSeq` es 0 al llegar al final
+ */
+export function quarantineIrreparableSyncMutationsPage(store, targetKey, afterSeq) {
+  return quarantine(store, targetKey, '', true, afterSeq, QUARANTINE_PAGE_ROWS);
+}
+
+const QUARANTINE_PAGE_ROWS = 100;
+
+function quarantine(store, targetKey, project, apply, afterSeq = 0, limit = 0) {
+  let nextSeq = 0;
   const key = normalizeSyncTargetKey(targetKey);
   const name = canonical(project);
   const report = { ...(name !== '' ? { project: name } : {}), applied: apply, actions: [] };
-  if (key === SYNC_INBOX_TARGET_KEY) return report;
+  if (key === SYNC_INBOX_TARGET_KEY) return { report, nextSeq };
   const run = (db) => {
     const affected = new Set();
     let any = false;
     const rows = db.all(
-      `SELECT seq, target_key, entity, entity_key, op, payload, source, project, occurred_at, acked_at FROM sync_mutations WHERE target_key = ? AND acked_at IS NULL AND disposition = 'pending'${name !== '' ? ' AND project = ?' : ''} ORDER BY seq ASC`,
-      ...[key, ...(name !== '' ? [name] : [])],
+      `SELECT seq, target_key, entity, entity_key, op, payload, source, project, occurred_at, acked_at FROM sync_mutations WHERE target_key = ? AND acked_at IS NULL AND disposition = 'pending'${name !== '' ? ' AND project = ?' : ''}${limit > 0 ? ' AND seq > ?' : ''} ORDER BY seq ASC${limit > 0 ? ' LIMIT ?' : ''}`,
+      ...[key, ...(name !== '' ? [name] : []), ...(limit > 0 ? [afterSeq, limit] : [])],
     );
+    if (limit > 0 && rows.length === limit) nextSeq = Number(rows.at(-1).seq);
     for (const raw of rows) {
       const mutation = { ...raw, seq: Number(raw.seq) };
       const evaluation = evaluateMutationForRepair(db, mutation);
@@ -317,7 +374,7 @@ export function quarantineIrreparableSyncMutations(store, targetKey, project, ap
   } catch (err) {
     throw new Error(`quarantine irreparable sync mutations: ${err.message}`, { cause: err });
   }
-  return report;
+  return { report, nextSeq };
 }
 
 // ─── Títulos de origen ──────────────────────────────────────────────────────
@@ -350,7 +407,7 @@ function sourceUnrepairable(rows, actions) {
 /** Observación con el contenido de su carga de sincronización. */
 function observationPayload(db, id) {
   const row = db.get(
-    `SELECT o.sync_id, o.session_id, o.type, o.title, o.content, o.tool_name, o.project, o.scope, o.topic_key, o.revision_count, o.duplicate_count, o.last_seen_at,
+    `SELECT o.sync_id, o.session_id, o.type, o.title, o.content, o.tool_name, o.project, o.scope, o.org, o.topic_key, o.revision_count, o.duplicate_count, o.last_seen_at,
             o.review_after, o.superseded_by_sync_id, o.created_at, o.updated_at FROM observations o WHERE o.id = ?`,
     id,
   );
@@ -400,7 +457,7 @@ export function repairObservationSourceTitles(store, project, apply) {
       actions = sourceTitleActions(current);
       report.unrepairable = sourceUnrepairable(current, actions);
       for (const action of actions) {
-        const res = db.run("UPDATE observations SET title = ?, updated_at = datetime('now') WHERE id = ? AND ifnull(sync_id, '') = ? AND deleted_at IS NULL", action.title, action.id, action.sync_id);
+        const res = db.run("UPDATE observations SET title = ?, updated_at = ? WHERE id = ? AND ifnull(sync_id, '') = ? AND deleted_at IS NULL", action.title, now(), action.id, action.sync_id);
         if (Number(res.changes) !== 1) throw new Error(`repair source observation title ${action.id}`);
         enqueueSourceObservationRepair(db, observationPayload(db, action.id));
       }
@@ -416,11 +473,12 @@ export function repairObservationSourceTitles(store, project, apply) {
 // ─── Orquestación ───────────────────────────────────────────────────────────
 
 /**
- * Las cinco reparaciones, en orden; un error detiene las siguientes sin deshacer lo anterior.
+ * Las seis reparaciones, en orden; un error detiene las siguientes sin deshacer lo anterior.
  * @param {'plan'|'dry_run'|'apply'} mode
  */
 export function repairSyncMutationRequiredFields(store, project, mode) {
   const apply = mode === 'apply';
+  const projectRepairs = repairPendingSessionProjects(store, project, apply);
   const directoryRepairs = repairPendingSessionDirectories(store, project, apply);
   const repairs = repairObservationMutationTitles(store, project, apply);
   const superseded = supersedeUnenrolledLegacyMutations(store, DEFAULT_SYNC_TARGET_KEY, project, apply);
@@ -430,9 +488,9 @@ export function repairSyncMutationRequiredFields(store, project, mode) {
     report.actions = report.actions.filter((a) => !handled.has(a.seq));
   }
   const sourceRepairs = repairObservationSourceTitles(store, project, apply);
-  if (apply) report.applied = directoryRepairs.length > 0 || repairs.actions.length > 0 || report.actions.length > 0 || superseded.actions.length > 0 || sourceRepairs.actions.length > 0;
+  if (apply) report.applied = projectRepairs.length > 0 || directoryRepairs.length > 0 || repairs.actions.length > 0 || report.actions.length > 0 || superseded.actions.length > 0 || sourceRepairs.actions.length > 0;
   return {
-    quarantine: report, directory_repairs: directoryRepairs, repairs: repairs.actions, superseded: superseded.actions, source_repairs: sourceRepairs.actions,
+    quarantine: report, project_repairs: projectRepairs, directory_repairs: directoryRepairs, repairs: repairs.actions, superseded: superseded.actions, source_repairs: sourceRepairs.actions,
     ...(sourceRepairs.backup_path ? { source_repair_backup_path: sourceRepairs.backup_path } : {}), source_unrepairable: sourceRepairs.unrepairable,
   };
 }

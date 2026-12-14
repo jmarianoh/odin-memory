@@ -13,7 +13,7 @@ const SESSION_ROW = [
 ];
 const OBSERVATION_ROW = [
   ['id', 'int'], ['sync_id', 'string'], ['session_id', 'string'], ['type', 'string'], ['title', 'string'], ['content', 'string'],
-  ['tool_name', 'ptr', true], ['project', 'ptr', true], ['scope', 'string'], ['topic_key', 'ptr', true], ['revision_count', 'int'],
+  ['tool_name', 'ptr', true], ['project', 'ptr', true], ['scope', 'string'], ['org', 'ptr', true], ['topic_key', 'ptr', true], ['revision_count', 'int'],
   ['duplicate_count', 'int'], ['last_seen_at', 'ptr', true], ['review_after', 'ptr', true], ['superseded_by_sync_id', 'ptr', true],
   ['created_at', 'string'], ['updated_at', 'string'], ['deleted_at', 'ptr', true],
 ];

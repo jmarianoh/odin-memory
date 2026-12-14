@@ -96,14 +96,9 @@ const MUTATION_COLUMNS = `seq, target_key, entity, entity_key, op, payload, sour
 /** Mutaciones pendientes del objetivo `cloud`, sin filtrar por inscripción. */
 export function listPendingProjectMutations(store, project = '', db = store.db) {
   const name = normalized(project);
-  let sql = `SELECT ${MUTATION_COLUMNS} FROM sync_mutations WHERE target_key = ? AND acked_at IS NULL`;
-  const params = [DEFAULT_SYNC_TARGET_KEY];
-  if (name !== '') {
-    sql += ' AND project = ?';
-    params.push(name);
-  }
-  sql += ' ORDER BY seq ASC';
-  return db.all(sql, ...params).map((m) => ({ ...m, seq: Number(m.seq), acked_at: m.acked_at ?? null, disposition_at: m.disposition_at ?? null }));
+  const rows = db.all(`SELECT ${MUTATION_COLUMNS} FROM sync_mutations WHERE target_key = ? AND acked_at IS NULL ORDER BY seq ASC`, DEFAULT_SYNC_TARGET_KEY);
+  // Se compara normalizado para no perder las filas con el proyecto mal escrito.
+  return rows.filter((m) => name === '' || normalized(m.project) === name).map((m) => ({ ...m, seq: Number(m.seq), acked_at: m.acked_at ?? null, disposition_at: m.disposition_at ?? null }));
 }
 
 /**

@@ -3,7 +3,7 @@
 Módulo `src/cli/commands/projects.js`. Exporta `cmdProjects`, `groupSimilarProjects` y `findNormalizationEquivalentProjects`.
 
 ```
-odin projects [list]
+odin projects [list] [--org ORG]
 odin projects merge --from <source> --to <canonical> (--dry-run|--apply)
 odin projects consolidate [--all] [--dry-run]
 odin projects prune [--dry-run] [--paths-only]
@@ -38,7 +38,7 @@ Projects (N):
   <nombre %-30s> <observaciones %4d> obs   <sesiones %3d> <session|sessions %-9s>  <prompts %3d> <prompt|prompts>
 ```
 
-con el singular cuando la cuenta es exactamente 1. Orden: el de `listProjectsWithStats` (más observaciones primero).
+con el singular cuando la cuenta es exactamente 1. Orden: el de `listProjectsWithStats` (más observaciones primero). Con `odin projects list --org ORG` (`orgValue`) se listan solo los proyectos con observaciones de esa organización y la cabecera es `Projects (N) — org: <org>`.
 
 ## `merge`
 

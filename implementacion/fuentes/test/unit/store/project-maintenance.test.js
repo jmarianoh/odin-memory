@@ -115,7 +115,7 @@ test('mergeExplicitProjectVariants admite variantes de separador y exige que exi
   assert.deepEqual(res, { canonical: 'my-app', sources_merged: ['my_app', 'myapp'], observations_updated: 3, sessions_updated: 2, prompts_updated: 2 });
   assert.deepEqual(counts(store, 'my-app'), { o: 4, s: 3, p: 3 });
   assert.throws(() => mergeExplicitProjectVariants(store, ['my_app'], 'my-app'), /source project "my_app" does not exist/); // ya fusionado
-  assert.throws(() => mergeExplicitProjectVariants(store, ['otra_cosa'], 'my-app'), /or differ only by corresponding '-' and '_' separators/);
+  assert.throws(() => mergeExplicitProjectVariants(store, ['otra_cosa'], 'my-app'), /or differ only by ASCII spaces, '-' and '_' separators/);
 });
 
 test('previewExplicitProjectMerge cuenta lo que cambiaría y valida', (t) => {

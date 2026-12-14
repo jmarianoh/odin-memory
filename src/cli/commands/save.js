@@ -3,24 +3,24 @@ import { detectProjectFull, processOverride } from '../../project/detect.js';
 import { resolve as resolveProject } from '../../project/resolution.js';
 import { goQuote } from '../../mcp/json.js';
 import { addObservation, contentTruncation, validateObservationTitle } from '../../store/observations.js';
-import { detectProject } from '../../store/project-history.js';
+import { detectProject, inspectProject } from '../../store/project-history.js';
 import { resolveManualSession } from '../../store/sessions.js';
 import { goTrim } from '../../store/text.js';
 import { fatal, println, withStore } from '../runtime.js';
 
 export const SAVE_USAGE =
-  'usage: odin save <title> <content> [--type TYPE] [--project PROJECT] [--scope SCOPE] [--topic TOPIC_KEY]\nUntracked folders inside a HOME Git repository require --project, ODIN_PROJECT, or .odin-memory/config.json project_name.';
+  'usage: odin save <title> <content> [--type TYPE] [--project PROJECT] [--scope SCOPE] [--topic TOPIC_KEY] [--org ORG]\nUntracked folders inside a HOME Git repository require --project, ODIN_PROJECT, or .odin-memory/config.json project_name.';
 
-const SAVE_FLAGS = new Set(['--type', '--project', '--scope', '--topic']);
+const SAVE_FLAGS = new Set(['--type', '--project', '--scope', '--topic', '--org']);
 
 /**
  * Interpreta los argumentos de `save`: las opciones pueden ir antes o después de
  * los dos posicionales, y `--` termina las opciones.
  * @param {string[]} args
- * @returns {{ title: string, content: string, type: string, projectName: string, scope: string, topicKey: string }}
+ * @returns {{ title: string, content: string, type: string, projectName: string, scope: string, topicKey: string, org: string }}
  */
 export function parseSaveArgs(args) {
-  const parsed = { type: 'manual', scope: 'project', projectName: '', topicKey: '' };
+  const parsed = { type: 'manual', scope: 'project', projectName: '', topicKey: '', org: '' };
   const positionals = [];
   let endOfOptions = false;
   for (let i = 0; i < args.length; i++) {
@@ -36,7 +36,8 @@ export function parseSaveArgs(args) {
       if (arg === '--type') parsed.type = value;
       else if (arg === '--project') parsed.projectName = value;
       else if (arg === '--scope') parsed.scope = value;
-      else parsed.topicKey = value;
+      else if (arg === '--topic') parsed.topicKey = value;
+      else parsed.org = goTrim(value);
       continue;
     }
     positionals.push(arg);
@@ -112,6 +113,8 @@ export function cmdSave(cli, config) {
         content: args.content,
         project: projectName,
         scope: args.scope,
+        // Sin `--org` se hereda la organización de la configuración más cercana, se resuelva como se resuelva el proyecto.
+        org: args.org || (inspectProject(store, cwd).org ?? ''),
         topic_key: args.topicKey,
       });
       println(cli, `Memory saved: #${id} ${goQuote(args.title)} (${args.type})`);

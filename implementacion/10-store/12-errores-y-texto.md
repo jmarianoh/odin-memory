@@ -96,6 +96,8 @@ Utilidades puras (sin acceso a la base). «Espacio» significa lo que Go llama `
 | `sanitizeFts` | `(query) => string` | Cada palabra (por `goFields`) sin comillas en los extremos, con las comillas internas duplicadas, entre comillas dobles y unidas por un espacio: `fix auth bug` → `"fix" "auth" "bug"` |
 | `searchTerms` | `(query) => string[]` | Palabras de `goFields` sin comillas en los extremos, sin las vacías |
 | `hasShortFtsTerm` | `(query) => boolean` | ¿Algún término tiene menos de 3 caracteres (puntos de código)? El índice trigram no lo cubre |
+| `validateFtsQueryLength` | `(query) => void` | Más de 65 536 bytes UTF-8 → `StoreError('fts_query_too_large', …)` (texto en `03-busqueda-prompts.md`) |
+| `validateShortTermQuery` | `(query) => void` | Más de 768 `searchTerms` → el mismo código |
 | `escapeLike` | `(term) => string` | Antepone `\` a `\`, `%` y `_` (para `LIKE … ESCAPE '\'`) |
 | `candidateTerms` | `(title?) => string[]` | Como `sanitizeFts` pero una pareja de comillas consecutivas dentro de la palabra pasa a una sola `""` |
 | `sanitizeFtsCandidates` | `(title?) => string` | `candidateTerms(title).join(' OR ')` |

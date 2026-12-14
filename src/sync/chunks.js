@@ -40,7 +40,7 @@ export function chunkObservationJson(o) {
   const out = { id: j.id, sync_id: j.sync_id, session_id: j.session_id, type: j.type, title: j.title, content: j.content };
   for (const key of ['tool_name', 'project']) if (j[key] !== undefined) out[key] = j[key];
   out.scope = j.scope;
-  if (j.topic_key !== undefined) out.topic_key = j.topic_key;
+  for (const key of ['org', 'topic_key']) if (j[key] !== undefined) out[key] = j[key];
   out.revision_count = j.revision_count;
   out.duplicate_count = j.duplicate_count;
   for (const key of ['last_seen_at', 'review_after', 'superseded_by_sync_id']) if (j[key] !== undefined) out[key] = j[key];
@@ -110,6 +110,7 @@ export function synthesizeMutations(chunk) {
       scope: o.scope, topic_key: o.topic_key ?? null, revision_count: o.revision_count, duplicate_count: o.duplicate_count, last_seen_at: o.last_seen_at ?? null,
       created_at: o.created_at, updated_at: o.updated_at, deleted, deleted_at: o.deleted_at ?? null, hard_delete: false,
     };
+    if (o.org !== undefined && o.org !== null) fields.org = o.org;
     if (o.review_after !== undefined && o.review_after !== null) fields.review_after = o.review_after;
     if (o.superseded_by_sync_id !== undefined && o.superseded_by_sync_id !== null) fields.superseded_by_sync_id = o.superseded_by_sync_id;
     mutations.push(newMutation({ entity: SYNC_ENTITY.observation, entity_key: goTrim(o.sync_id), op: deleted ? SYNC_OP_DELETE : SYNC_OP_UPSERT, payload: JSON.stringify(fields) }));

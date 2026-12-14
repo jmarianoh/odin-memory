@@ -57,7 +57,7 @@ Un objeto JSON comprimido con gzip (un único documento, no una línea por regis
 1. Crea `chunks/` y lee el manifiesto.
 2. Conoce los chunks ya exportados por la unión de los registrados en la tabla `sync_chunks` (clave de destino `local`) y los del manifiesto.
 3. Reúne los datos: un proyecto (solo observaciones de ámbito `project`) o todo si el proyecto es vacío.
-4. **Incremental**: el instante del último chunk del manifiesto (`lastChunkTime`, el mayor `created_at` normalizado) filtra sesiones por `started_at`, prompts por `created_at` y observaciones por `created_at` o `updated_at`. Además se incluyen las observaciones que ningún chunk contiene (la historia de identidades manda sobre la fecha).
+4. **Incremental**: el instante del último chunk del manifiesto (`lastChunkTime`, el mayor `created_at` normalizado) filtra sesiones por `started_at` y prompts por `created_at`. Las **observaciones** tienen corte propio (`filterObservationsForExport(observations, historical, lastChunkTime, updates)`): `#exportedObservationState` recorre los chunks en orden y anota, por `sync_id`, la mayor de las fechas `created_at`/`updated_at` exportadas; un borrado fija como suelo su `occurred_at`. Se exporta una observación si ningún chunk la contiene, si no hay versión anotada o si su `created_at` o `updated_at` es posterior a esa versión. El instante del último chunk solo sirve de corte cuando la versión anotada es ilegible (`''`): un chunk que creó otra persona no prueba que una edición local anterior a él se hubiera exportado.
 5. Los prompts solo viajan con `includePrompts`, y cada prompt una única vez (su `sync_id` figura en la historia de chunks previos, también si se borró después).
 6. Las sesiones de las que cuelgan las observaciones y prompts elegidos se añaden al chunk.
 7. Las mutaciones salen de: relaciones nuevas o modificadas, borrados locales no compartidos todavía (observaciones, prompts) y anulaciones de `review_after` con recibo nuevo.
@@ -79,12 +79,24 @@ Convierte RFC 3339 a UTC con el formato del almacén `YYYY-MM-DD HH:MM:SS.ffffff
 - Un chunk ilegible detiene la importación con `parse chunk <id>: <causa>`.
 - Antes de aplicar se comprueban los rechazos de degradación y se calcula el trabajo (`estimateImport`) para informar del progreso: `onProgress({ pending_chunks, percentage, … })` se llama al empezar (0 %) y al terminar (100 %); sin chunks informa solo el 100 %.
 - `buildImportMutations` convierte un chunk en mutaciones: las filas de sesiones, observaciones y prompts se sintetizan como `upsert`, y se suman las mutaciones explícitas. `effectiveMutationsForImport` descarta las que un borrado posterior anula, y `orderMutationsForApply` las ordena por dependencia (sesiones, observaciones, prompts, relaciones; los borrados al final).
-- `applyPulledChunk(store, 'local', id, mutations)` las aplica dentro de un `SAVEPOINT` por mutación.
+- `applyPulledChunk(store, 'local', id, mutations, evidence?)` las aplica dentro de un `SAVEPOINT` por mutación.
+- **Una copia antigua no resucita una nota borrada**: si la observación local tiene borrado suave, el alta solo se aplica cuando su fecha es legible y **posterior** a `deleted_at` (`localObservationRestoreBlocked`). La nube ordena por secuencia y no usa esta regla.
+- `org` viaja en las filas y en las mutaciones. En una carga, `org` ausente o nulo (una copia anterior a ese campo) conserva el valor local; una cadena vacía lo borra.
 - Si una observación o prompt apunta a una sesión que no existe, se repone una sesión vacía: `directory = '(recovered-missing-session)'`, `started_at = '1970-01-01 00:00:00'` y el proyecto de la fila que la necesita.
 - Una relación cuyos extremos aún no existen (`relation_fk_missing`), o que cruza proyectos (`relation_project_mismatch`), no falla el chunk: se encola en `sync_apply_deferred`. `replayDeferred` la reintenta; tras **5** intentos fallidos pasa a `dead`. Un payload ilegible va directamente a `dead`.
 - Los borrados importados dejan lápida (`sync_delete_tombstones`, `prompt_tombstones`) para que una exportación posterior no los reviva.
 
 Resultado: `{ chunks_imported, chunks_skipped, sessions_imported, observations_imported, prompts_imported, relations_replayed, relations_deferred, relations_dead }`.
+
+### Importar desde la nube
+
+Con `cloudMode` hay tres diferencias:
+
+- **No se descarga todo el historial.** No se reponen sesiones perdidas a partir de los chunks ya importados (obligaría a leerlos todos en cada importación). Un chunk que el manifiesto cita y el servidor no tiene es un error: `read chunk <id>: manifest references missing remote chunk`.
+- **Relaciones imposibles.** Antes de aplicar un chunk, `splitUnsatisfiableRelations` aparta las relaciones con un extremo que ya no podrá existir: se encolan en `sync_apply_deferred` (`enqueueDeferredRelation`) y se añade a `skipped_relations` (solo presente si hay alguna) `relation <id> <origen>-><destino>: referenced observation missing permanently`; `odin sync --cloud --import` imprime cada una como `  WARNING skipped <aviso>`. Que el extremo falte no basta, porque podría llegar después. `RelationOracle.permanentlyMissing(sync_id)` exige que ningún chunk pendiente lo cree, que no exista localmente (tampoco con borrado suave) y que algún chunk lo borre. Los chunks pendientes se leen con la primera relación; los ya importados, solo si queda un extremo sin resolver.
+- **Evidencia de borrado.** La tabla `sync_chunk_delete_evidence` (`target_key, scope, manifest_version, chunk_id, deleted_ids`) guarda qué observaciones borra cada chunk, en la misma transacción que lo importa (`recordChunkDeleteEvidence`); `[]` es una respuesta completa, distinta de no tener fila. `scope` es `<URL base>\n<proyecto>` (`RemoteTransport.evidenceScope`): la evidencia de un servidor no vale para otro. `getChunkDeleteEvidence` la devuelve como mapa, omitiendo filas dañadas. Solo se descarga un chunk ya importado si le falta la evidencia, que entonces se guarda; si no se puede leer, se ignora.
+
+Si una pasada no avanza: `dependency-safe cloud import stalled after <n> pass(es); chunk <id>: <causa>` (`local` en lugar de `cloud` con Git).
 
 ### Rechazos de degradación
 

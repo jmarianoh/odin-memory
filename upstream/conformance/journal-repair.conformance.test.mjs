@@ -363,3 +363,27 @@ test('projects rescue-ownership: sobre un proyecto inscrito anota lo rescatado e
   sameDb(world, 'repetido');
   world.same(['projects', 'rescue-ownership', '--project', 'otro', '--session', 'huerfana']);
 });
+
+// La referencia rellena al abrir los proyectos vacíos que su carga nombra (filas de versiones antiguas), así que aquí solo se
+// contrastan los proyectos con espacios; reponer un proyecto vacío lo cubren los tests unitarios.
+test('sync_mutation_required_fields: proyecto con espacios del diario', { skip }, async () => {
+  const world = newWorld('proyectos');
+  await seed(world);
+  world.same(['cloud', 'enroll', 'demo']);
+  const insert = "INSERT INTO sync_mutations (target_key, entity, entity_key, op, payload, project) VALUES ('cloud', 'session', ?, 'upsert', ?, ?)";
+  both(world, [
+    ['DELETE FROM sync_mutations'],
+    ["UPDATE sessions SET directory = '/work/demo', project = 'demo' WHERE id = 'sesion-1'"],
+    [insert, 'sesion-1', '{"id":"sesion-1","project":"demo","directory":"/work/demo"}', ' '],
+    [insert, 'sesion-1', '{"id":"sesion-1","project":"demo","directory":"/work/demo"}', ' demo '],
+    [insert, 'sesion-x', '{"id":"sesion-x","project":"demo","directory":"/work/demo"}', 'demo '],
+  ]);
+  const check = ['doctor', '--check', 'sync_mutation_required_fields'];
+  for (const args of [check, [...check, '--json'], [...check, '--project', 'demo', '--json']]) world.same(args);
+  repair(world, ['--dry-run']);
+  sameDb(world, 'tras simulacro');
+  const applied = JSON.parse(repair(world, ['--apply']).odin.stdout);
+  assert.ok(applied.actions.length >= 2, 'el escenario ejercita la cuarentena');
+  sameDb(world, 'tras aplicar');
+  repair(world, ['--apply']);
+});

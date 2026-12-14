@@ -2,9 +2,9 @@ import { searchObservations } from '../../store/search.js';
 import { formatLocal } from '../../timeutil/index.js';
 import { goQuote } from '../../mcp/json.js';
 import { resolveCliProjectScope } from '../project.js';
-import { exit, fatal, parseInt64, println, truncate, withStore } from '../runtime.js';
+import { exit, fatal, orgValue, parseInt64, println, truncate, withStore } from '../runtime.js';
 
-export const SEARCH_USAGE = 'usage: odin search <query> [--type TYPE] [--project PROJECT|--all] [--scope SCOPE] [--limit N] [--match all|any]';
+export const SEARCH_USAGE = 'usage: odin search <query> [--type TYPE] [--project PROJECT|--all] [--scope SCOPE] [--org ORG] [--limit N] [--match all|any]';
 
 /**
  * `odin search <consulta> [opciones]`: busca memorias y las lista.
@@ -41,6 +41,9 @@ export function cmdSearch(cli, config) {
       case '--scope':
         if (hasNext) opts.scope = args[++i];
         break;
+      case '--org':
+        opts.org = orgValue(cli, args, i++);
+        break;
       case '--match':
         if (hasNext) opts.match_mode = args[++i];
         break;
@@ -68,7 +71,8 @@ export function cmdSearch(cli, config) {
     println(cli, `Found ${results.length} memories:\n`);
     results.forEach((r, i) => {
       const project = r.project != null ? ` | project: ${r.project}` : '';
-      cli.out(`[${i + 1}] #${r.id} (${r.type}) — ${r.title}\n    ${truncate(r.content, 300)}\n    ${formatLocal(r.created_at, cli.env)}${project} | scope: ${r.scope}\n\n`);
+      const org = r.org != null ? ` | org: ${r.org}` : '';
+      cli.out(`[${i + 1}] #${r.id} (${r.type}) — ${r.title}\n    ${truncate(r.content, 300)}\n    ${formatLocal(r.created_at, cli.env)}${project} | scope: ${r.scope}${org}\n\n`);
     });
   });
 }

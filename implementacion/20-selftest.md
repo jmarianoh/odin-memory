@@ -74,7 +74,7 @@ Al arrancar, los comandos que no son de larga duración avisan por el **error es
   - Fallos: tiempo agotado `…the release server took too long to respond.`; red `Could not check for updates: <causa>.`; estado distinto de 200 `…the release server returned <código> <texto>.` (con ` Set ODIN_UPDATE_TOKEN to authenticate.` si es 401 o 403); cuerpo ilegible `…could not read the release server response.`; sin versión válida `…the release server did not return a release version.`
   - Misma versión o más antigua: `up_to_date`. Más nueva: `update_available` con `Update available: <actual> -> <nueva>\nTo update:\n  npm install -g odin-memory@latest`.
 - Una versión «plana» son exactamente tres números sin ceros a la izquierda ni sufijos y dentro del rango entero seguro; el prefijo `v` se ignora. La comparación es numérica por componentes.
-- `shouldCheckForUpdates(args)`: no comprueban `mcp`, `serve`, `protocol-mode`, `tui`, `doctor`, `version`, `--version`, `-v`, `help`, `--help`, `-h`, `init`, `hook`, `test` ni `cloud serve`; sí el resto.
+- `shouldCheckForUpdates(args)`: no comprueban `mcp`, `serve`, `run`, `ps`, `stop`, `logs`, `restart`, `protocol-mode`, `tui`, `doctor`, `version`, `--version`, `-v`, `help`, `--help`, `-h`, `init`, `hook`, `test` ni `cloud serve`; sí el resto.
 - La CLI imprime el mensaje (salvo si es `up_to_date` o vacío) seguido de una línea en blanco. Gancho de prueba: `Cli.checkForUpdates(versión)`.
 
 ## Criterios de aceptación

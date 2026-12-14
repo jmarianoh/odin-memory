@@ -7,7 +7,7 @@ import { createSession } from '../../../src/store/sessions.js';
 import { cliWorld } from './helpers.js';
 
 const SAVE_USAGE =
-  'usage: odin save <title> <content> [--type TYPE] [--project PROJECT] [--scope SCOPE] [--topic TOPIC_KEY]\nUntracked folders inside a HOME Git repository require --project, ODIN_PROJECT, or .odin-memory/config.json project_name.\n';
+  'usage: odin save <title> <content> [--type TYPE] [--project PROJECT] [--scope SCOPE] [--topic TOPIC_KEY] [--org ORG]\nUntracked folders inside a HOME Git repository require --project, ODIN_PROJECT, or .odin-memory/config.json project_name.\n';
 
 const rows = (world, sql = 'SELECT id, type, title, content, project, scope, topic_key FROM observations ORDER BY id') => {
   const store = world.store();
@@ -19,9 +19,9 @@ const rows = (world, sql = 'SELECT id, type, title, content, project, scope, top
 };
 
 test('parseSaveArgs admite opciones antes y después de los posicionales y `--`', () => {
-  assert.deepEqual(parseSaveArgs(['t', 'c']), { type: 'manual', scope: 'project', projectName: '', topicKey: '', title: 't', content: 'c' });
+  assert.deepEqual(parseSaveArgs(['t', 'c']), { type: 'manual', scope: 'project', projectName: '', topicKey: '', org: '', title: 't', content: 'c' });
   assert.deepEqual(parseSaveArgs(['--type', 'decision', 't', 'c', '--topic', 'a/b', '--project', 'p', '--scope', 'personal']), {
-    type: 'decision', scope: 'personal', projectName: 'p', topicKey: 'a/b', title: 't', content: 'c',
+    type: 'decision', scope: 'personal', projectName: 'p', topicKey: 'a/b', org: '', title: 't', content: 'c',
   });
   assert.equal(parseSaveArgs(['t', '--', '--c']).content, '--c');
   assert.throws(() => parseSaveArgs(['t']), /exactly two positional/);

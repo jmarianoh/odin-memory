@@ -42,7 +42,7 @@ Cada carga se decodifica sobre una estructura con campos tipados (los nombres de
 | Entidad | Campos (orden de salida) |
 |---|---|
 | sesión | `id`, `project`, `ownership_mode~`, `directory~`, `started_at~`, `ended_at~`, `summary~`, `deleted~`, `deleted_at~`, `hard_delete~` |
-| observación | `superseded_by_sync_id~`, `sync_id`, `session_id`, `type`, `title`, `content`, `tool_name~`, `project~`, `scope`, `topic_key~`, `revision_count~`, `duplicate_count~`, `last_seen_at~`, `review_after~` (JSON tal cual; `null` explícito se conserva), `created_at~`, `updated_at~`, `deleted~`, `deleted_at~`, `hard_delete~` |
+| observación | `superseded_by_sync_id~`, `sync_id`, `session_id`, `type`, `title`, `content`, `tool_name~`, `project~`, `scope`, `org~`, `topic_key~`, `revision_count~`, `duplicate_count~`, `last_seen_at~`, `review_after~` (JSON tal cual; `null` explícito se conserva), `created_at~`, `updated_at~`, `deleted~`, `deleted_at~`, `hard_delete~` |
 | prompt | `sync_id`, `session_id`, `content`, `project~`, `created_at~`, `deleted~`, `deleted_at~`, `hard_delete~` |
 | relación | `sync_id`, `source_id`, `target_id`, `relation`, `reason~`, `evidence~`, `confidence~`, `judgment_status`, `marked_by_actor~`, `marked_by_kind~`, `marked_by_model~`, `session_id~`, `project`, `created_at~`, `updated_at~` |
 
@@ -77,7 +77,7 @@ Convierte entre chunks y mutaciones; la usa el servidor en las dos direcciones.
 
 Decodifica `sessions`, `observations`, `prompts` y `mutations` como lo haría un decodificador de estructuras: ausente o `null` = lista vacía; un elemento `null` = fila vacía; los campos desconocidos se descartan; un tipo erróneo lanza `json: cannot unmarshal <tipo> into Go struct field <Estructura>.<lista>.<campo> of type <tipo>` (p. ej. `Observation.observations.title`); un valor que no es lista o fila, `json: cannot unmarshal <tipo> into Go struct field ChunkData.<lista> of type []store.<Fila>`; la raíz no objeto, `json: cannot unmarshal <tipo> into Go value of type sync.ChunkData`. Una sesión `project_owned` con `directory` presente y no cadena lanza `sessions[i]: pulled session directory is invalid: directory must be a string`.
 
-Campos de cada fila (`~` = se omite si está vacío o es nulo): sesión `id`, `project`, `ownership_mode~`, `directory`, `started_at`, `ended_at~`, `summary~`; observación `id` (entero), `sync_id`, `session_id`, `type`, `title`, `content`, `tool_name~`, `project~`, `scope`, `topic_key~`, `revision_count` (entero), `duplicate_count` (entero), `last_seen_at~`, `review_after~`, `superseded_by_sync_id~`, `created_at`, `updated_at`, `deleted_at~`; prompt `source_inbox_id~`, `id` (entero), `sync_id`, `session_id`, `content`, `project~` (cadena), `created_at`; mutación, los de `SyncMutation`.
+Campos de cada fila (`~` = se omite si está vacío o es nulo): sesión `id`, `project`, `ownership_mode~`, `directory`, `started_at`, `ended_at~`, `summary~`; observación `id` (entero), `sync_id`, `session_id`, `type`, `title`, `content`, `tool_name~`, `project~`, `scope`, `org~`, `topic_key~`, `revision_count` (entero), `duplicate_count` (entero), `last_seen_at~`, `review_after~`, `superseded_by_sync_id~`, `created_at`, `updated_at`, `deleted_at~`; prompt `source_inbox_id~`, `id` (entero), `sync_id`, `session_id`, `content`, `project~` (cadena), `created_at`; mutación, los de `SyncMutation`.
 
 ### `materializeChunkMutation(project, mutation)`
 

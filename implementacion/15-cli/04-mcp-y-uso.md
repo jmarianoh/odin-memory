@@ -38,4 +38,4 @@ Devuelve el texto de ayuda. **No se escribe a mano: se copia de `fuentes/src/cli
 
 El número de herramientas del perfil `mcp` se calcula: `agent (<PROFILE_AGENT.size> tools), admin (<PROFILE_ADMIN.size> tools), all (default, <resolveTools('agent,admin').size>)` — hoy `23`, `6` y `27`.
 
-El texto lista **solo los comandos implementados**: cada entrega posterior (HTTP, sincronización, diagnóstico, preparación de Copilot, etc.) añade sus entradas en el lugar que le corresponde y actualiza `fuentes/src/cli/usage.js`. La prueba `dispatch.test.js` fija su primera línea, los conteos de perfiles y la ausencia de puertos heredados.
+El texto lista **solo los comandos implementados**: cada entrega posterior (HTTP, servidor en segundo plano, sincronización, diagnóstico, preparación de Copilot, etc.) añade sus entradas en el lugar que le corresponde y actualiza `fuentes/src/cli/usage.js`. La prueba `dispatch.test.js` fija su primera línea, los conteos de perfiles y la ausencia de puertos heredados.

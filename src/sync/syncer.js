@@ -4,9 +4,9 @@ import { join } from 'node:path';
 import { normalizeProject } from '../project/canonical.js';
 import { canonicalizeForProject } from '../cloud/codec.js';
 import {
-  LOCAL_CHUNK_TARGET_KEY, ackSyncMutationSeqs, applyPulledChunk, countDeferredAndDead, exportData, exportLocalDeleteTombstones, exportProject, exportRelationMutations,
-  ensureEnrolledProjectSyncMutations, exportReviewClearEvents, getSession, getSyncedChunksForTarget, hasProjectOwnedSessionsForProject, isProjectEnrolled, listPendingSyncMutationsAfterSeq,
-  markSyncBlocked, recordSyncedChunkForTarget, replayDeferredForScope,
+  LOCAL_CHUNK_TARGET_KEY, ackSyncMutationSeqs, applyPulledChunk, countDeferredAndDead, enqueueDeferredRelation, exportData, exportLocalDeleteTombstones, exportProject, exportRelationMutations,
+  ensureEnrolledProjectSyncMutations, exportReviewClearEvents, getChunkDeleteEvidence, getSession, getSyncedChunksForTarget, hasProjectOwnedSessionsForProject, isProjectEnrolled, listPendingSyncMutationsAfterSeq,
+  markSyncBlocked, recordChunkDeleteEvidence, recordSyncedChunkForTarget, replayDeferredForScope,
 } from '../store/index.js';
 import { SYNC_ENTITY, SYNC_OP_DELETE, SYNC_OP_UPSERT } from '../store/journal.js';
 import { decodeSyncPayload } from '../store/sync-apply.js';
@@ -190,13 +190,13 @@ export class Syncer {
     const historicalPrompts = new Set();
     const history = await this.#exportedChunkKeys(manifest, historicalPrompts);
     const localDeletes = exportLocalDeleteTombstones(this.store, name);
-    const { reviewDates, exportedClears } = await this.#exportedReviewState(manifest);
+    const { reviewDates, exportedClears, updates } = await this.#exportedObservationState(manifest);
 
     const chunk = this.#filterNewData(data, lastChunkTime);
     chunk.incremental = lastChunkTime !== '';
     // La historia de identidades de prompt (borrados incluidos) manda sobre la fecha.
     chunk.prompts = includePrompts ? data.prompts.filter((p) => !historicalPrompts.has(p.sync_id)) : [];
-    chunk.observations = filterObservationsForExport(data.observations, history.historicalObservations, lastChunkTime);
+    chunk.observations = filterObservationsForExport(data.observations, history.historicalObservations, lastChunkTime, updates);
     const selected = new Set(chunk.observations.map((o) => o.sync_id));
     for (const o of data.observations) {
       const prior = reviewDates.get(o.sync_id);
@@ -442,8 +442,10 @@ export class Syncer {
     return out;
   }
 
-  async #exportedReviewState(manifest) {
+  /** Estado de repaso y última versión exportada de cada observación, en el orden de los chunks. */
+  async #exportedObservationState(manifest) {
     const reviewDates = new Map();
+    const updates = new Map();
     const exportedClears = new Set();
     for (const chunk of await this.#chunks(manifest)) {
       for (const receipt of chunk.review_clears) exportedClears.add(receipt);
@@ -451,14 +453,19 @@ export class Syncer {
         if (mutation.entity !== SYNC_ENTITY.observation) continue;
         if (mutation.op === SYNC_OP_DELETE) {
           reviewDates.set(mutation.entity_key, { date: null, deleted: true });
+          // Suelo que un alta antigua posterior no puede rebajar; vacío si la fecha no es legible.
+          updates.set(mutation.entity_key, exportedObservationTime(mutation.occurred_at));
           continue;
         }
         const fields = decodeSyncPayload(mutation.payload);
+        const [updated, created] = [exportedObservationTime(fields.updated_at), exportedObservationTime(fields.created_at)];
+        const version = created > updated ? created : updated;
+        if (version > (updates.get(fields.sync_id) ?? '')) updates.set(fields.sync_id, version);
         if (Object.hasOwn(fields, 'review_after')) reviewDates.set(fields.sync_id, { date: fields.review_after, deleted: false });
         else if (reviewDates.get(fields.sync_id)?.deleted) reviewDates.delete(fields.sync_id);
       }
     }
-    return { reviewDates, exportedClears };
+    return { reviewDates, exportedClears, updates };
   }
 
   async #exportedChunkKeys(manifest, promptHistory) {
@@ -538,7 +545,7 @@ export class Syncer {
    * Importa los chunks del manifiesto que aún no se conocen, respetando las
    * dependencias: un chunk que no puede aplicarse todavía se reintenta tras los demás.
    * @param {(progress: { local_chunks: number, remote_chunks: number, pending_chunks: number, percentage: number }) => void} [report]
-   * @returns {{ chunks_imported: number, chunks_skipped: number, sessions_imported: number, observations_imported: number, prompts_imported: number, relations_replayed: number, relations_deferred: number, relations_dead: number }}
+   * @returns {{ chunks_imported: number, chunks_skipped: number, sessions_imported: number, observations_imported: number, prompts_imported: number, relations_replayed: number, relations_deferred: number, relations_dead: number, skipped_relations?: string[] }} `skipped_relations`: avisos de relaciones cuyo extremo ya no existirá
    */
   async import(report) {
     const manifest = await this.transport.readManifest();
@@ -610,14 +617,16 @@ export class Syncer {
         try {
           chunk = await this.#readDecoded(entry);
         } catch (err) {
-          if (err instanceof ChunkNotFoundError) continue;
-          throw err instanceof Error && err.message.startsWith('parse chunk') ? err : new Error(`read chunk ${entry.id}: ${err.message}`, { cause: err });
+          if (err instanceof ChunkNotFoundError && !this.cloudMode) continue;
+          throw readChunkError(entry.id, err);
         }
         this.#ensureOwnershipCompatibility(manifestVersion, chunk);
         decoded.set(entry.id, chunk);
       }
     }
-    const availableSessionIds = await this.#sessionIdsAvailableInChunks(entries, known, decoded);
+    // Solo el intercambio por Git repone sesiones perdidas; en la nube eso obligaría a descargar todo el historial.
+    const availableSessionIds = this.cloudMode ? null : await this.#sessionIdsAvailableInChunks(entries, known, decoded);
+    const oracle = this.cloudMode ? new RelationOracle(this, entries, known, decoded, manifestVersion) : null;
 
     const lastErrors = new Map();
     for (let pass = 1; pending.length > 0; pass++) {
@@ -627,20 +636,22 @@ export class Syncer {
         let chunk = decoded.get(entry.id);
         if (!chunk) {
           try {
-            chunk = await this.#readDecoded(entry);
+            chunk = await this.readChunkForImport(entry, manifestVersion);
           } catch (err) {
-            if (err instanceof ChunkNotFoundError) {
+            if (err.cause instanceof ChunkNotFoundError && !this.cloudMode) {
               result.chunks_skipped += 1;
               continue;
             }
-            throw err.message.startsWith('parse chunk') ? err : new Error(`read chunk ${entry.id}: ${err.message}`, { cause: err });
+            throw err;
           }
-          this.#ensureOwnershipCompatibility(manifestVersion, chunk);
+          if (this.cloudMode) decoded.set(entry.id, chunk);
         }
-        const recovered = this.#recoverMissingSessionDependencies(chunk, availableSessionIds);
-        if (recovered) chunk = recovered;
+        if (!this.cloudMode) chunk = this.#recoverMissingSessionDependencies(chunk, availableSessionIds) ?? chunk;
+        // Una relación cuyo extremo se borró en el servidor no podrá aplicarse: se encola antes que el chunk y se avisa.
+        const { applicable, skipped, warnings } = oracle ? await splitUnsatisfiableRelations(chunk, oracle) : { applicable: chunk, skipped: [], warnings: [] };
+        for (const mutation of skipped) enqueueDeferredRelation(this.store, this.targetKey, mutation);
         try {
-          this.#importChunk(entry.id, chunk);
+          this.#importChunk(entry.id, applicable, manifestVersion);
         } catch (err) {
           lastErrors.set(entry.id, importDependencyError(chunk, err));
           next.push(entry);
@@ -649,7 +660,8 @@ export class Syncer {
         const imported = estimateImport(chunk);
         known.add(entry.id);
         lastErrors.delete(entry.id);
-        decoded.delete(entry.id);
+        if (!this.cloudMode) decoded.delete(entry.id);
+        if (warnings.length > 0) result.skipped_relations = [...(result.skipped_relations ?? []), ...warnings];
         result.chunks_imported += 1;
         result.sessions_imported += imported.sessions;
         result.observations_imported += imported.observations;
@@ -660,15 +672,34 @@ export class Syncer {
       if (!progress) {
         if (next.length === 0) return result;
         const stalled = next[0];
-        throw new Error(`dependency-safe local import stalled after ${pass} pass(es); chunk ${stalled.id}: ${lastErrors.get(stalled.id).message}`, { cause: lastErrors.get(stalled.id) });
+        throw new Error(`dependency-safe ${this.cloudMode ? 'cloud' : 'local'} import stalled after ${pass} pass(es); chunk ${stalled.id}: ${lastErrors.get(stalled.id).message}`, { cause: lastErrors.get(stalled.id) });
       }
       pending = next;
     }
     return result;
   }
 
-  #importChunk(id, chunk) {
-    applyPulledChunk(this.store, this.targetKey, id, orderMutationsForApply(buildImportMutations(chunk)));
+  #importChunk(id, chunk, manifestVersion) {
+    const scope = this.evidenceScope;
+    const evidence = scope === '' ? undefined : deleteEvidence(scope, manifestVersion, chunk);
+    applyPulledChunk(this.store, this.targetKey, id, orderMutationsForApply(buildImportMutations(chunk)), evidence);
+  }
+
+  /** Origen al que pertenece la evidencia de borrado, o `''` si el transporte no lo identifica. */
+  get evidenceScope() {
+    return this.cloudMode ? goTrim(this.transport.evidenceScope ?? '') : '';
+  }
+
+  /** Chunk decodificado y comprobado contra la versión del manifiesto. */
+  async readChunkForImport(entry, manifestVersion) {
+    let chunk;
+    try {
+      chunk = await this.#readDecoded(entry);
+    } catch (err) {
+      throw readChunkError(entry.id, err);
+    }
+    this.#ensureOwnershipCompatibility(manifestVersion, chunk);
+    return chunk;
   }
 
   async #sessionIdsAvailableInChunks(entries, known, decoded) {
@@ -776,13 +807,151 @@ export class Syncer {
   }
 }
 
+const readChunkError = (id, err) => {
+  if (err.message.startsWith('parse chunk')) return err;
+  const detail = err instanceof ChunkNotFoundError ? 'manifest references missing remote chunk' : err.message;
+  return new Error(`read chunk ${id}: ${detail}`, { cause: err });
+};
+
+// ─── Relaciones imposibles de satisfacer (nube) ──────────────────────────────
+
+/** Añade a `upserts` y `deletes` las observaciones que el chunk crea y borra. */
+function collectObservationIds(chunk, upserts, deletes) {
+  for (const mutation of buildImportMutations(chunk)) {
+    if (mutation.entity !== SYNC_ENTITY.observation) continue;
+    let payload;
+    try {
+      payload = decodeSyncPayload(mutation.payload);
+    } catch {
+      continue;
+    }
+    const key = goTrim(mutation.entity_key ?? '');
+    const id = goTrim(typeof payload?.sync_id === 'string' ? payload.sync_id : '') || key;
+    if (id === '' || id !== key) continue;
+    if (mutation.op === SYNC_OP_DELETE) deletes.add(id);
+    else if (mutation.op === SYNC_OP_UPSERT) upserts?.add(id);
+  }
+}
+
+function deleteEvidence(scope, manifestVersion, chunk) {
+  const deletes = new Set();
+  collectObservationIds(chunk, null, deletes);
+  return { scope, manifest_version: manifestVersion, deleted_ids: [...deletes].sort() };
+}
+
+/**
+ * Decide si el extremo de una relación no podrá existir nunca aquí. Que falte no basta, porque podría
+ * llegar después: hace falta un borrado en el manifiesto y que ningún chunk pendiente la cree. Lee los
+ * chunks pendientes la primera vez que hay una relación, y los ya importados solo si queda un extremo
+ * sin resolver y no hay evidencia guardada de lo que borran.
+ */
+class RelationOracle {
+  #upserts = null;
+  #deletes = new Set();
+  #historyRead = false;
+
+  constructor(syncer, entries, known, decoded, manifestVersion) {
+    Object.assign(this, { syncer, entries, known, decoded, manifestVersion });
+  }
+
+  async #chunk(entry) {
+    if (!this.decoded.has(entry.id)) this.decoded.set(entry.id, await this.syncer.readChunkForImport(entry, this.manifestVersion));
+    return this.decoded.get(entry.id);
+  }
+
+  async #readPending() {
+    if (this.#upserts) return;
+    const upserts = new Set();
+    for (const entry of this.entries) if (!this.known.has(entry.id)) collectObservationIds(await this.#chunk(entry), upserts, this.#deletes);
+    this.#upserts = upserts;
+  }
+
+  async #readHistory() {
+    if (this.#historyRead) return;
+    const { store, targetKey, evidenceScope: scope } = this.syncer;
+    const saved = scope === '' ? new Map() : getChunkDeleteEvidence(store, targetKey, scope, this.manifestVersion);
+    for (const entry of this.entries) {
+      if (!this.known.has(entry.id)) continue;
+      let ids = saved.get(entry.id);
+      if (!ids) {
+        let chunk;
+        try {
+          chunk = await this.#chunk(entry);
+        } catch {
+          continue; // un chunk ya importado que no se puede leer no invalida la importación
+        }
+        const evidence = deleteEvidence(scope, this.manifestVersion, chunk);
+        if (scope !== '') recordChunkDeleteEvidence(store.db, targetKey, entry.id, evidence);
+        ids = evidence.deleted_ids;
+      }
+      for (const id of ids) this.#deletes.add(id);
+    }
+    this.#historyRead = true;
+  }
+
+  async permanentlyMissing(syncId) {
+    await this.#readPending();
+    if (this.#upserts.has(syncId)) return false;
+    // También cuenta una observación con borrado suave: la relación aún puede aplicarse sobre ella.
+    if (this.syncer.store.db.get('SELECT 1 AS found FROM observations WHERE sync_id = ? LIMIT 1', syncId)) return false;
+    await this.#readHistory();
+    return this.#deletes.has(syncId);
+  }
+}
+
+/** Separa de un chunk las relaciones con un extremo que ya no existirá, con un aviso por cada una. */
+async function splitUnsatisfiableRelations(chunk, oracle) {
+  const kept = [];
+  const skipped = [];
+  const warnings = [];
+  for (const mutation of chunk.mutations) {
+    let relation = null;
+    if (mutation.entity === SYNC_ENTITY.relation && mutation.op === SYNC_OP_UPSERT) {
+      try {
+        relation = decodeSyncPayload(mutation.payload);
+      } catch {
+        // el almacén ya sabe tratar una carga ilegible
+      }
+    }
+    const [source, target] = [relation?.source_id, relation?.target_id].map((id) => (typeof id === 'string' ? goTrim(id) : ''));
+    if (source !== '' && target !== '' && (await oracle.permanentlyMissing(source) || await oracle.permanentlyMissing(target))) {
+      skipped.push(mutation);
+      warnings.push(`relation ${goTrim(relation.sync_id ?? '') || goTrim(mutation.entity_key)} ${source}->${target}: referenced observation missing permanently`);
+    } else {
+      kept.push(mutation);
+    }
+  }
+  return { applicable: skipped.length === 0 ? chunk : { ...chunk, mutations: kept }, skipped, warnings };
+}
+
 // ─── Funciones puras de la exportación ───────────────────────────────────────
 
-/** Observaciones nuevas: las que ningún chunk conocía, o creadas o modificadas desde el último chunk. */
-export function filterObservationsForExport(observations, historical, lastChunkTime) {
+/** Fecha RFC3339 o de SQLite en formato comparable; `''` si no es legible. */
+function exportedObservationTime(value) {
+  if (typeof value !== 'string') return '';
+  const text = normalizeTime(goTrim(value).replace(/^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2}(?:\.\d+)?)$/, '$1T$2Z'));
+  return /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{9}$/.test(text) ? text : '';
+}
+
+/**
+ * Observaciones nuevas: las que ningún chunk conocía, o creadas o modificadas
+ * desde la última versión exportada de cada una (`updates`). La fecha del último
+ * chunk solo sirve de corte para los borrados sin fecha: un chunk ajeno no prueba
+ * que una edición local se exportara. Las conocidas sin versión legible se reexportan.
+ * @param {object[]} observations
+ * @param {Set<string>} historical
+ * @param {string} lastChunkTime
+ * @param {Map<string, string>} updates
+ */
+export function filterObservationsForExport(observations, historical, lastChunkTime, updates) {
   if (lastChunkTime === '') return observations;
-  const cutoff = normalizeTime(lastChunkTime);
-  return observations.filter((o) => !historical.has(o.sync_id) || normalizeTime(o.created_at) > cutoff || normalizeTime(o.updated_at) > cutoff);
+  const fallback = normalizeTime(lastChunkTime);
+  return observations.filter((o) => {
+    const known = updates.get(o.sync_id);
+    if (known === undefined) return true;
+    const cutoff = known === '' ? fallback : known;
+    return !historical.has(o.sync_id) || normalizeTime(o.created_at) > cutoff || normalizeTime(o.updated_at) > cutoff;
+  });
 }
 
 /** Añade al chunk las sesiones de las que cuelgan sus observaciones y prompts. */
@@ -828,6 +997,7 @@ function synthesizeObservationMutation(o) {
     scope: o.scope, topic_key: o.topic_key ?? null, revision_count: o.revision_count, duplicate_count: o.duplicate_count, last_seen_at: o.last_seen_at ?? null,
     created_at: o.created_at, updated_at: o.updated_at, deleted: o.deleted_at != null, deleted_at: o.deleted_at ?? null, hard_delete: false,
   };
+  if (o.org != null) fields.org = o.org;
   if (o.review_after != null) fields.review_after = o.review_after;
   if (o.superseded_by_sync_id != null) fields.superseded_by_sync_id = o.superseded_by_sync_id;
   return [newMutation({ entity: SYNC_ENTITY.observation, entity_key: goTrim(o.sync_id), op: o.deleted_at != null ? SYNC_OP_DELETE : SYNC_OP_UPSERT, payload: JSON.stringify(fields) })];

@@ -25,6 +25,45 @@ export function recordSyncedChunkForTarget(store, targetKey, chunkId) {
   store.db.run('INSERT OR IGNORE INTO sync_chunks (target_key, chunk_id) VALUES (?, ?)', normalizeChunkTargetKey(targetKey), chunkId);
 }
 
+/**
+ * Guarda qué observaciones borra un chunk ya validado. La lista vacía es una respuesta completa
+ * («no borra ninguna»), distinta de no tener evidencia.
+ * @param {import('./db.js').Database} db
+ * @param {string} targetKey
+ * @param {string} chunkId chunk ya anotado en `sync_chunks`
+ * @param {{ scope: string, manifest_version: number, deleted_ids: string[] }} evidence `scope` identifica el servidor y el proyecto
+ */
+export function recordChunkDeleteEvidence(db, targetKey, chunkId, evidence) {
+  if (goTrim(evidence.scope) === '') throw new Error('chunk delete evidence scope is required');
+  db.run(
+    `INSERT INTO sync_chunk_delete_evidence (target_key, scope, manifest_version, chunk_id, deleted_ids) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(target_key, scope, manifest_version, chunk_id) DO UPDATE SET deleted_ids = excluded.deleted_ids`,
+    normalizeChunkTargetKey(targetKey), evidence.scope, evidence.manifest_version, goTrim(chunkId), JSON.stringify(evidence.deleted_ids),
+  );
+}
+
+/**
+ * Evidencia guardada de un origen: chunk → observaciones que borra. Una fila dañada se omite,
+ * como si no hubiera evidencia de ese chunk.
+ * @returns {Map<string, string[]>}
+ */
+export function getChunkDeleteEvidence(store, targetKey, scope, manifestVersion) {
+  const out = new Map();
+  for (const row of store.db.all(
+    'SELECT chunk_id, deleted_ids FROM sync_chunk_delete_evidence WHERE target_key = ? AND scope = ? AND manifest_version = ?',
+    normalizeChunkTargetKey(targetKey), scope, manifestVersion,
+  )) {
+    let ids;
+    try {
+      ids = JSON.parse(row.deleted_ids);
+    } catch {
+      continue;
+    }
+    if (Array.isArray(ids) && ids.every((id) => typeof id === 'string')) out.set(row.chunk_id, ids);
+  }
+  return out;
+}
+
 /** true si algún proyecto (o el indicado) tiene sesiones con propiedad de proyecto. */
 export function hasProjectOwnedSessionsForProject(store, project = '') {
   const name = goTrim(normalizeProject(project ?? '').normalized);

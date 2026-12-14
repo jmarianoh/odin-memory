@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
@@ -52,8 +52,9 @@ test('removeOwnedSocket solo borra el socket que creó el proceso', async (t) =>
   const path = join(dir, 'a.sock');
   await spawnSocket(path);
   const mine = lstatSync(path);
-  rmSync(path);
-  await spawnSocket(path); // otro proceso lo vuelve a crear: otro inodo
+  const other = join(dir, 'b.sock');
+  await spawnSocket(other); // otro proceso lo vuelve a crear: los dos existen a la vez, así que el inodo es otro
+  renameSync(other, path);
   removeOwnedSocket(path, mine);
   assert.equal(existsSync(path), true, 'no borra un socket ajeno');
   removeOwnedSocket(path, lstatSync(path));

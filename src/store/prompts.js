@@ -5,7 +5,9 @@ import { SYNC_ENTITY, SYNC_OP_DELETE, SYNC_OP_UPSERT, journalMutation, sessionPr
 import { prepareStoredContent } from './observations.js';
 import { captureProvenance, validateProvenance } from './provenance.js';
 import { resolveWriteProject } from './sessions.js';
-import { escapeLike, goTrim, hasShortFtsTerm, newSyncId, nullableString, sanitizeFts, searchTerms } from './text.js';
+import {
+  escapeLike, goTrim, hasShortFtsTerm, newSyncId, nullableString, sanitizeFts, searchTerms, validateFtsQueryLength, validateShortTermQuery,
+} from './text.js';
 
 const PROMPT_COLUMNS = "id, ifnull(sync_id, '') AS sync_id, session_id, content, ifnull(project, '') AS project, created_at";
 
@@ -154,10 +156,12 @@ export function compactionPrompts(store, sessionId, project, limit = 10) {
  * @param {number} [limit] por defecto 10
  */
 export function searchPrompts(store, query, project = '', limit = 10) {
+  validateFtsQueryLength(query);
   limit = limit > 0 ? limit : 10;
   const args = [];
   let sql;
   if (hasShortFtsTerm(query)) {
+    validateShortTermQuery(query);
     const groups = searchTerms(query).map((term) => {
       const pattern = `%${escapeLike(term)}%`;
       args.push(pattern, pattern);

@@ -144,6 +144,11 @@ export class RemoteTransport {
     }
   }
 
+  /** Identifica el origen de los chunks: la evidencia de un servidor o proyecto no vale para otro. */
+  get evidenceScope() {
+    return `${this.baseUrl}\n${this.project}`;
+  }
+
   /** El manifiesto lo lleva el servidor. */
   async writeManifest() {}
 

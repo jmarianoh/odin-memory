@@ -7,43 +7,43 @@ Todos reciben `(cli, config)`; `args = cli.args.slice(1)` son los argumentos tra
 Módulo `src/cli/commands/search.js`.
 
 ```
-odin search <query> [--type TYPE] [--project PROJECT|--all] [--scope SCOPE] [--limit N] [--match all|any]
+odin search <query> [--type TYPE] [--project PROJECT|--all] [--scope SCOPE] [--org ORG] [--limit N] [--match all|any]
 ```
 
-- Sin ningún argumento: error `usage: odin search <query> [--type TYPE] [--project PROJECT|--all] [--scope SCOPE] [--limit N] [--match all|any]`, código 1.
-- Todo lo que no es una opción conocida forma la consulta, unida con un espacio. Las opciones con valor toman el argumento siguiente; **si falta, se ignora la opción** sin error. `--limit` con un valor que no es un entero (`parseInt64`) conserva el valor por defecto 10 pero consume igualmente el argumento.
+- Sin ningún argumento: error `usage: odin search <query> [--type TYPE] [--project PROJECT|--all] [--scope SCOPE] [--org ORG] [--limit N] [--match all|any]`, código 1.
+- Todo lo que no es una opción conocida forma la consulta, unida con un espacio. Las opciones con valor toman el argumento siguiente; **si falta, se ignora la opción** sin error. `--limit` con un valor que no es un entero (`parseInt64`) conserva el valor por defecto 10 pero consume igualmente el argumento. Excepción: `--org` sin valor, o con uno que empieza por `-`, es `error: --org requires a value`, código 1 (`orgValue` de `runtime.js`).
 - Consulta vacía: error `error: search query is required`, código 1.
-- Abre el almacén. Resuelve el proyecto con `resolveCliProjectScope(cli, store, --project, --all, true)` y busca con `searchObservations(store, consulta, { type, project, scope, limit, match_mode })` (`limit` 10 por defecto). Cualquier error es `fatal`.
+- Abre el almacén. Resuelve el proyecto con `resolveCliProjectScope(cli, store, --project, --all, true)` y busca con `searchObservations(store, consulta, { type, project, scope, org, limit, match_mode })` (`limit` 10 por defecto). Cualquier error es `fatal`.
 - Sin resultados: salida `No memories found for: <consulta entre comillas>` (comillas al estilo `goQuote`).
 - Con resultados: `Found N memories:` + línea en blanco, y por cada resultado (índice desde 1):
 
 ```
 [1] #<id> (<tipo>) — <título>
     <contenido recortado a 300 caracteres>
-    <fecha local>[ | project: <proyecto>] | scope: <ámbito>
+    <fecha local>[ | project: <proyecto>] | scope: <ámbito>[ | org: <organización>]
 <línea en blanco>
 ```
 
-La fecha es `formatLocal(created_at, env)` (`ODIN_TIMEZONE`); el fragmento ` | project: …` solo aparece si el proyecto no es nulo.
+La fecha es `formatLocal(created_at, env)` (`ODIN_TIMEZONE`); el fragmento ` | project: …` solo aparece si el proyecto no es nulo, y ` | org: …` si la organización no es nula.
 
 ## `save`
 
 Módulo `src/cli/commands/save.js`. Exporta `parseSaveArgs` y `SAVE_USAGE`.
 
 ```
-odin save <title> <content> [--type TYPE] [--project PROJECT] [--scope SCOPE] [--topic TOPIC_KEY]
+odin save <title> <content> [--type TYPE] [--project PROJECT] [--scope SCOPE] [--topic TOPIC_KEY] [--org ORG]
 ```
 
 `SAVE_USAGE` es:
 
 ```
-usage: odin save <title> <content> [--type TYPE] [--project PROJECT] [--scope SCOPE] [--topic TOPIC_KEY]
+usage: odin save <title> <content> [--type TYPE] [--project PROJECT] [--scope SCOPE] [--topic TOPIC_KEY] [--org ORG]
 Untracked folders inside a HOME Git repository require --project, ODIN_PROJECT, or .odin-memory/config.json project_name.
 ```
 
-`parseSaveArgs(args)` devuelve `{ title, content, type, projectName, scope, topicKey }` con `type = 'manual'` y `scope = 'project'` por defecto. Las opciones pueden ir antes, entre o después de los dos posicionales; `--` termina las opciones (lo que sigue son posicionales aunque empiece por `-`). Errores (lanza `Error`):
+`parseSaveArgs(args)` devuelve `{ title, content, type, projectName, scope, topicKey, org }` con `type = 'manual'` y `scope = 'project'` por defecto. Las opciones pueden ir antes, entre o después de los dos posicionales; `--` termina las opciones (lo que sigue son posicionales aunque empiece por `-`). Errores (lanza `Error`):
 
-- argumento que empieza por `-` y no es una de `--type --project --scope --topic` (antes de `--`): `unknown save flag: <arg>`;
+- argumento que empieza por `-` y no es una de `--type --project --scope --topic --org` (antes de `--`): `unknown save flag: <arg>`;
 - una de esas opciones sin valor, con valor en blanco o con valor que empieza por `-`: `<opción> requires a value`;
 - más de dos posicionales: `save requires exactly two positional arguments` (se detecta al leer el tercero); menos de dos, el mismo mensaje.
 
@@ -55,7 +55,7 @@ Flujo de `cmdSave`:
 4. Abre el almacén y resuelve de nuevo con el detector `detectProject(store, dir, { requireExplicitHomeProject: true })` (con historial). Mismo mensaje de error ante fallo; si `resolved.project` queda en blanco, el mismo mensaje sin causa (`cannot save without an unambiguous project identity; use --project <name>`).
 5. Nombre bruto: `--project`, o si falta el proyecto fijado de `ODIN_PROJECT` (`processOverride('', env)`), o si no `resolved.project`. Se normaliza con `normalizeProject`; un aviso de normalización se escribe en el error estándar (línea completa). Si queda en blanco, el mismo error de identidad.
 6. Procedencia: `{ source: resolved.source, directory: cwd }` más `raw_project` = el `--project` literal si no está en blanco, o si no el valor de `ODIN_PROJECT` si existe.
-7. `sessionId = resolveManualSession(store, proyecto, cwd, procedencia)`; calcula `contentTruncation(store, contenido)`; `addObservation(store, { project_provenance, session_id, type, title, content, project, scope, topic_key })`.
+7. `sessionId = resolveManualSession(store, proyecto, cwd, procedencia)`; calcula `contentTruncation(store, contenido)`; `addObservation(store, { project_provenance, session_id, type, title, content, project, scope, org, topic_key })`. `org` es `--org` o, si falta, la de la configuración más cercana (`inspectProject(store, cwd).org`), sea cual sea el origen del proyecto.
 8. Salida `Memory saved: #<id> <título entre comillas> (<tipo>)`. Si el contenido se truncó: error `⚠ WARNING: Content was truncated from <original> to <límite> bytes. Consider splitting into smaller observations.`.
 
 Cualquier error del almacén es `fatal`.

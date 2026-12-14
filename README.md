@@ -13,7 +13,8 @@ SQLite + FTS5 (~/.odin-memory/odin.db)
 ```
 
 - **Servidor MCP** con herramientas `mem_*` (guardar, buscar, contexto, sesiones, revisión, conflictos).
-- **CLI** `odin` y **API HTTP local** (puerto 7438).
+- **CLI** `odin` y **API HTTP local** (puerto 7438), en primer plano (`odin serve`) o en segundo plano (`odin run -d`).
+- **Búsqueda** que no distingue tildes, con filtros por proyecto, tipo, ámbito y organización.
 - **Git Sync**: chunks comprimidos para compartir memoria entre máquinas.
 - **Doctor** y **self-tests** de diagnóstico.
 - **TUI** para explorar lo que el agente recuerda.
@@ -29,6 +30,29 @@ Node.js 24 o superior. No requiere compilar módulos nativos: usa `node:sqlite`.
 npm install
 node bin/odin.js version
 npm test
+```
+
+### Servidor en segundo plano
+
+```bash
+odin run -d        # arranca el servidor HTTP separado de la terminal
+odin ps            # estado, puerto y versión
+odin logs -f       # sigue el registro
+odin restart       # lo reinicia en el mismo puerto
+odin stop          # lo detiene
+```
+
+### Organizaciones
+
+`org` es una etiqueta opcional para agrupar proyectos (un cliente, un equipo). Se indica al guardar o se hereda de `.odin-memory/config.json`:
+
+```json
+{ "project_name": "mi-proyecto", "org": "mi-equipo" }
+```
+
+```bash
+odin search "autenticación" --all --org mi-equipo
+odin projects list --org mi-equipo
 ```
 
 ## Estado

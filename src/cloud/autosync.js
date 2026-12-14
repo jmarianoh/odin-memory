@@ -4,6 +4,7 @@ import {
   ackSyncMutationSeqs, acquireSyncLease, applyCloudMutation, countPendingNonEnrolledSyncMutations, ensureEnrolledProjectSyncMutations, listDeferredProjectsForTarget,
   listPendingSyncMutationsAfterSeq, localPromptCreationIdentity, localSessionProvenance, maxPendingSyncMutationSeq, releaseSyncLease,
 } from '../store/index.js';
+import { quarantineIrreparableSyncMutationsPage } from '../store/journal-repair.js';
 import { replayDeferredForScope } from '../store/sync-apply.js';
 import { DEFAULT_SYNC_TARGET_KEY } from '../store/schema.js';
 import { getSyncState, markSyncBlocked, markSyncBlockedAfterSuccess, markSyncFailure, markSyncHealthy } from '../store/sync-state.js';
@@ -134,6 +135,7 @@ export class AutosyncManager {
     for (const [key, fallback] of Object.entries(DEFAULT_CONFIG)) if (typeof fallback === 'number' && !(this.cfg[key] > 0)) this.cfg[key] = fallback;
     if (goTrim(this.cfg.targetKey ?? '') === '') this.cfg.targetKey = DEFAULT_SYNC_TARGET_KEY;
     this.leaseOwner = config.leaseOwner ?? `autosync-${process.pid}-${Date.now()}`;
+    this.quarantineAfterSeq = 0;
     this.log = config.log ?? ((m) => process.stderr.write(`${m}\n`));
     this.random = config.random ?? Math.random;
     this.nowMs = config.now ?? Date.now;
@@ -295,6 +297,13 @@ export class AutosyncManager {
         throw new Error(`repair enrolled sync journal: ${err.message}`, { cause: err });
       }
       this.repaired = true;
+    }
+    try {
+      const { report, nextSeq } = quarantineIrreparableSyncMutationsPage(this.store, this.cfg.targetKey, this.quarantineAfterSeq);
+      this.quarantineAfterSeq = nextSeq;
+      if (report.actions.length > 0) this.log(`[autosync] quarantined ${report.actions.length} irreparable pending mutation(s); inspect with \`odin doctor --check sync_mutation_required_fields\``);
+    } catch (err) {
+      throw new Error(`quarantine irreparable pending mutations: ${err.message}`, { cause: err });
     }
     const highWater = maxPendingSyncMutationSeq(this.store, this.cfg.targetKey);
     const failures = [];

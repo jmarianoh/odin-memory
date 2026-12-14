@@ -34,7 +34,7 @@ export function resolveWriteProject(ctx) {
 }
 
 /** Aplica el proyecto fijado para el proceso (`ODIN_PROJECT` / `--project`) si lo hay. */
-function processProjectResult(ctx) {
+export function processProjectResult(ctx) {
   const defaultProject = ctx.config.defaultProject ?? '';
   if (!processOverride(defaultProject, ctx.env).ok) return { ok: false };
   try {

@@ -233,14 +233,18 @@ function currentCatalog() {
   }
 }
 
-/** Solo se admite el esquema y el catálogo exactos de esta versión; cualquier objeto desconocido falla. */
+/** Huella del catálogo que crea odin 0.31.0: anterior a `org` y a la evidencia de borrado. */
+const CATALOG_0_31_SHA256 = '14a00e304cf9c54d7dec84b7fe6d6e9786fdd761e86ce2488ec747fda5addca3';
+
+const serializeCatalog = (catalog) => JSON.stringify(Object.entries(catalog).sort());
+
+/** Solo se admiten los catálogos exactos de esta versión y de la 0.31.0; cualquier objeto desconocido falla. */
 function validateCopy(db) {
   const version = Object.values(db.prepare('PRAGMA user_version').get())[0];
   if (version !== SCHEMA_VERSION) throw new Error(`unsupported database schema version: ${version}`);
   integrityCheck(db);
-  const actual = catalogOf(db);
-  const current = currentCatalog();
-  if (JSON.stringify(Object.entries(actual).sort()) !== JSON.stringify(Object.entries(current).sort())) {
+  const actual = serializeCatalog(catalogOf(db));
+  if (createHash('sha256').update(actual).digest('hex') !== CATALOG_0_31_SHA256 && actual !== serializeCatalog(currentCatalog())) {
     throw new Error("unsupported database catalog; use a core supporting this store's exact shape");
   }
 }

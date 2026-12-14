@@ -163,7 +163,7 @@ test('un pendiente de un proyecto sin inscribir bloquea la salida, pero se sigue
   const transport = fakeTransport();
   const { store, manager } = setup(t, transport);
   store.db.run("UPDATE sync_mutations SET acked_at = datetime('now')");
-  store.db.run("INSERT INTO sync_mutations (target_key, entity, entity_key, op, payload, source, project) VALUES ('cloud', 'session', 'z', 'upsert', '{}', 'local', 'zeta')");
+  store.db.run("INSERT INTO sync_mutations (target_key, entity, entity_key, op, payload, source, project) VALUES ('cloud', 'session', 'z', 'upsert', '{\"id\":\"z\",\"project\":\"zeta\",\"directory\":\"/tmp/z\"}', 'local', 'zeta')");
   await manager.runOnce();
   assert.equal(transport.calls.push.length, 0);
   assert.equal(transport.calls.pull.length, 1, 'la lectura continúa');
@@ -176,7 +176,7 @@ test('un pendiente de un proyecto sin inscribir bloquea la salida, pero se sigue
 
   const failing = setup(t, fakeTransport({ pull: () => { throw new Error('sin red'); } }));
   failing.store.db.run("UPDATE sync_mutations SET acked_at = datetime('now')");
-  failing.store.db.run("INSERT INTO sync_mutations (target_key, entity, entity_key, op, payload, source, project) VALUES ('cloud', 'session', 'z', 'upsert', '{}', 'local', 'zeta')");
+  failing.store.db.run("INSERT INTO sync_mutations (target_key, entity, entity_key, op, payload, source, project) VALUES ('cloud', 'session', 'z', 'upsert', '{\"id\":\"z\",\"project\":\"zeta\",\"directory\":\"/tmp/z\"}', 'local', 'zeta')");
   await failing.manager.runOnce();
   assert.match(failing.manager.status().lastError, /^pull: transport pull: sin red$/);
 });
@@ -184,21 +184,21 @@ test('un pendiente de un proyecto sin inscribir bloquea la salida, pero se sigue
 test('las mutaciones con proyecto vacío o con identidad de prompt inválida no salen y el resto sí', async (t) => {
   const transport = fakeTransport();
   const { store, manager } = setup(t, transport);
-  store.db.run("INSERT INTO sync_mutations (target_key, entity, entity_key, op, payload, source, project) VALUES ('cloud', 'prompt', 'p1', 'upsert', '{\"sync_id\":\"otro\",\"session_id\":\"s1\",\"project\":\"demo\"}', 'local', 'demo')");
-  store.db.run("INSERT INTO sync_mutations (target_key, entity, entity_key, op, payload, source, project) VALUES ('cloud', 'prompt', 'p2', 'upsert', '{\"sync_id\":\"p2\",\"session_id\":\"s1\",\"project\":\"demo\",\"source_inbox_id\":\"inbox\"}', 'local', 'demo')");
+  store.db.run("INSERT INTO sync_mutations (target_key, entity, entity_key, op, payload, source, project) VALUES ('cloud', 'prompt', 'p1', 'upsert', '{\"sync_id\":\"p1\",\"session_id\":\"s1\",\"project\":\"otro\",\"content\":\"c\"}', 'local', 'demo')");
+  store.db.run("INSERT INTO sync_mutations (target_key, entity, entity_key, op, payload, source, project) VALUES ('cloud', 'prompt', 'p2', 'upsert', '{\"sync_id\":\"p2\",\"session_id\":\"s1\",\"project\":\"demo\",\"content\":\"c\",\"source_inbox_id\":\"inbox\"}', 'local', 'demo')");
   store.db.run("INSERT INTO sync_mutations (target_key, entity, entity_key, op, payload, source, project) VALUES ('cloud', 'prompt', 'p3', 'upsert', 'no json', 'local', 'demo')");
   store.db.run("INSERT INTO sync_mutations (target_key, entity, entity_key, op, payload, source, project) VALUES ('cloud', 'prompt', 'p4', 'upsert', '{\"sync_id\":\"p4\",\"session_id\":\"s1\",\"project\":\"demo\",\"content\":\"c\"}', 'local', 'demo')");
-  store.db.run("INSERT INTO sync_mutations (target_key, entity, entity_key, op, payload, source, project) VALUES ('cloud', 'session', 'sinproyecto', 'upsert', '{}', 'local', '')");
+  store.db.run("INSERT INTO sync_mutations (target_key, entity, entity_key, op, payload, source, project) VALUES ('cloud', 'session', 's1', 'upsert', '{\"id\":\"s1\",\"project\":\"demo\",\"directory\":\"/tmp/x\"}', 'local', '')");
   await manager.runOnce();
   const sent = transport.calls.push.flat().map((e) => e.entity_key);
   assert.equal(sent.length, 3, 'la sesión, la observación y el prompt válido');
   assert.ok(sent.includes('p4'));
-  for (const rejected of ['p1', 'p2', 'p3', 'sinproyecto']) assert.ok(!sent.includes(rejected), rejected);
+  for (const rejected of ['p1', 'p2', 'p3']) assert.ok(!sent.includes(rejected), rejected);
   const error = manager.status().lastError;
   assert.match(error, /prompt seq \d+: invalid journal identity/);
   assert.match(error, /prompt seq \d+: remote prompt authority unavailable/);
-  assert.match(error, /prompt seq \d+: invalid identity: /);
   assert.match(error, /has an empty or padded project and was not sent/);
+  assert.equal(store.db.get("SELECT disposition FROM sync_mutations WHERE entity_key = 'p3'").disposition, 'quarantined', 'la carga ilegible se aparta sola');
   assert.equal(store.db.get("SELECT COUNT(*) AS n FROM sync_mutations WHERE entity_key = 'p4' AND acked_at IS NOT NULL").n, 1, 'lo válido sí se acusa');
 });
 
@@ -352,13 +352,26 @@ test('una mutación de prompt sin sesión o de otro proyecto no se envía', asyn
   const transport = fakeTransport();
   const { store, manager } = setup(t, transport);
   const add = (key, payload) => store.db.run("INSERT INTO sync_mutations (target_key, entity, entity_key, op, payload, source, project) VALUES ('cloud', 'prompt', ?, 'upsert', ?, 'local', 'demo')", key, JSON.stringify(payload));
-  add('a', { sync_id: 'a', session_id: '', project: 'demo' });
-  add('b', { sync_id: 'b', session_id: 's1', project: 'otro' });
-  add('c', { sync_id: 'c', session_id: 's1', project: null });
+  add('a', { sync_id: 'a', session_id: '', project: 'demo', content: 'c' });
+  add('b', { sync_id: 'b', session_id: 's1', project: 'otro', content: 'c' });
+  add('c', { sync_id: 'c', session_id: 's1', project: null, content: 'c' });
   await manager.runOnce();
   const sent = transport.calls.push.flat().map((e) => e.entity_key);
   for (const key of ['a', 'b', 'c']) assert.ok(!sent.includes(key), key);
-  assert.equal((manager.status().lastError.match(/invalid journal identity/g) ?? []).length, 3);
+  assert.equal((manager.status().lastError.match(/invalid journal identity/g) ?? []).length, 2);
+  assert.equal(store.db.get("SELECT disposition FROM sync_mutations WHERE entity_key = 'a'").disposition, 'quarantined', 'sin sesión es irreparable');
+});
+
+test('la cuarentena automática recorre el diario por tramos de 100 a lo largo de los ciclos', async (t) => {
+  const { store, manager } = setup(t, fakeTransport());
+  for (let i = 0; i < 150; i++) store.db.run("INSERT INTO sync_mutations (target_key, entity, entity_key, op, payload, source, project) VALUES ('cloud', 'prompt', ?, 'upsert', 'no json', 'local', 'demo')", `roto-${i}`);
+  const quarantined = () => store.db.get("SELECT COUNT(*) AS n FROM sync_mutations WHERE disposition = 'quarantined'").n;
+  await manager.runOnce();
+  assert.equal(quarantined(), 98, 'el primer tramo incluye la sesión y la observación');
+  manager.state.backoffUntil = null;
+  await manager.runOnce();
+  assert.equal(quarantined(), 150);
+  assert.equal(manager.status().phase, PHASE.healthy);
 });
 
 test('reanudar sin haber parado no cambia nada, y una pausa durante un ciclo manda sobre su resultado', async (t) => {

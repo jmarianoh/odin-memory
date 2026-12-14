@@ -16,6 +16,8 @@
 | F9.1 (spec 0.24.0) | `../30-cloud/` | `cloud` (`status`, `enroll`, `unenroll`, `config`, `serve`) y `sync --cloud` |
 | F9.2a (spec 0.25.0) | `../30-cloud/` | `cloud repair materialize-mutations` |
 | F9.2b (spec 0.26.0) | `../30-cloud/04-autosync.md` | autosync en `serve` y `mcp` (`ODIN_CLOUD_AUTOSYNC=1`) |
+| F11.1 (spec 0.32.0) | `01-comandos-memoria.md`, `03-proyectos.md` | `--org` en `save`, `search` y `projects list` |
+| F11.3 (spec 0.34.0) | `../24-servidor-en-segundo-plano.md` | `run`, `ps`, `stop`, `logs`, `restart` |
 | F9.2c y siguientes | — | `doctor discard-empty-prompt` y las reparaciones del diario (nube), `cloud upgrade`, autosync |
 
 ## Decisiones de diseño
@@ -40,6 +42,8 @@
   home(),      // directorio personal (os.homedir)
   mcp,         // opcional: input, output, graceMs, processRef, log para el servidor MCP (pruebas)
   serve,       // opcional: input, processRef, signal, graceMs, log, ready para `odin serve` (pruebas)
+  probeDaemon, // opcional: (puerto) => resultado de `probeLocalDaemon` (pruebas)
+  daemon,      // opcional: readyMs, lockMs, termMs, killMs, pollMs, signal para el servidor en segundo plano (pruebas)
 }
 ```
 
@@ -51,6 +55,7 @@ Utilidades del mismo módulo:
 | `fatal(cli, error)` | Escribe `odin: <mensaje>\n` en `err` y lanza `CliExit(1)`. Acepta un `Error` o una cadena. |
 | `exit(code)` | Lanza `CliExit(code)`. |
 | `println(cli, texto = '')` | `out(texto + '\n')`. |
+| `orgValue(cli, args, i)` | Valor recortado de `--org` en `args[i + 1]`; si falta o empieza por `-`: `error: --org requires a value` y código 1. |
 | `withStore(cli, config, fn)` | Abre el almacén (un fallo es `fatal`), ejecuta `fn(store)` y lo cierra siempre (ignorando errores al cerrar). |
 | `truncate(texto, max)` | Recorta a `max` **puntos de código**; si recorta añade `...`. |
 | `padRight(texto, ancho)`, `padLeft(valor, ancho)` | Relleno con espacios contando puntos de código (`%-Ns` y `%Ns`). |
@@ -76,7 +81,7 @@ Orden exacto de `dispatch(cli)`:
 5. Los demás comandos distinguen mayúsculas y se buscan en la tabla `STORE_COMMANDS` con `Object.hasOwn` (para que `toString` o `__proto__` no cuenten como comandos). Si no existe: `unknown command: <comando>\n\n` en el error estándar, luego el uso en la estándar y código 1.
 6. Resuelve la configuración y llama al manejador con `(cli, config)`.
 
-Tabla `STORE_COMMANDS`: `serve` (ver `../14-http-api/`), `conflicts` e `instance-id` (ver `../17-conflictos-llm.md`), `mcp`, `search`, `save`, `delete`, `timeline`, `context`, `stats`, `export`, `import`, `projects`.
+Tabla `STORE_COMMANDS`: `serve` (ver `../14-http-api/`), `run`, `ps`, `stop`, `logs` y `restart` (ver `../24-servidor-en-segundo-plano.md`; no abren el almacén, salvo `run` sin `-d`), `conflicts` e `instance-id` (ver `../17-conflictos-llm.md`), `mcp`, `search`, `save`, `delete`, `timeline`, `context`, `stats`, `export`, `import`, `projects`.
 
 ## Resolución de proyecto de las lecturas (`src/cli/project.js`)
 

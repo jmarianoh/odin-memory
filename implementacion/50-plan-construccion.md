@@ -458,3 +458,42 @@ npm test
 npm run check:implementacion
 npm run check:clean-room
 ```
+
+### F11.1 — Organización, búsqueda sin tildes y evidencia de borrado (spec 0.32.0)
+
+1. Copiar de `fuentes/` `src/store/schema.js`, `src/mcp/tool-definitions.js`, `src/cli/usage.js` y los tests y fixtures nuevos y modificados (`test/unit/org.test.js`, `test/unit/sync/cloud-import.test.js`, `test/contract/fixtures/{schema-0.31.0.sql,sqlite-schema.json,mcp-tools.json}`).
+2. Columna `observations.org` de extremo a extremo (`10-store/01`, `02`, `03`, `05`, `10`; `11-proyecto.md`; `12-mcp/02`, `03`; `14-http-api/01`; `15-cli/01`, `03`; `16-git-sync.md`; `30-cloud/03`).
+3. Admitir el catálogo 0.31.0 en `migrate-copy` (`10-store/11`).
+4. Importación desde la nube con evidencia de borrado y relaciones imposibles (`16-git-sync.md`, «Importar desde la nube»).
+
+Aceptación:
+```bash
+node --test test/unit/org.test.js test/unit/sync/cloud-import.test.js "test/unit/store/*.test.js"
+npm test
+npm run check:implementacion
+npm run check:clean-room
+```
+
+### F11.2 — Correcciones (spec 0.33.0)
+
+Aplicar `cambios/0.33.0.md`; cada corrección está descrita en el capítulo de su módulo.
+
+Aceptación:
+```bash
+node --test test/unit/fixes-0.33.test.js "test/unit/cloud/*.test.js" test/unit/sync/syncer.test.js
+npm test
+npm run check:implementacion
+npm run check:clean-room
+```
+
+### F11.3 — Servidor en segundo plano (spec 0.34.0)
+
+Según `24-servidor-en-segundo-plano.md`: extraer `serveWith` de `cmdServe`; crear `src/daemon/index.js` (recibe `probeLocalDaemon` de `src/cli/commands/cloud.js`) y `src/cli/commands/daemon.js`; registrar los cinco comandos; publicar `daemon_token` en `/health`.
+
+Aceptación:
+```bash
+node --test test/unit/cli/daemon.test.js test/unit/server/serve.test.js test/unit/cloud/cli.test.js
+npm test
+npm run check:implementacion
+npm run check:clean-room
+```

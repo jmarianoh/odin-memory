@@ -32,6 +32,7 @@ export function cleanPath(path) {
  * @property {NodeJS.ProcessEnv} env
  * @property {string} version
  * @property {boolean} sessionOwned la petición ya se autenticó con el token privado de la sesión
+ * @property {string} daemonToken identidad del servidor en segundo plano; `''` si no lo es
  * @property {() => string} cwd
  * @property {(limit?: number) => Promise<string>} body
  * @property {() => void} notifyWrite avisa de una escritura local (sincronización)
@@ -53,6 +54,7 @@ export class HttpServer {
    * @param {() => string} [options.cwd]
    * @param {string} [options.socketPath] escucha en un socket Unix en lugar de TCP
    * @param {string} [options.sessionOwnedToken] autentica todas las rutas (también `/health`)
+   * @param {string} [options.daemonToken] identidad del servidor en segundo plano que publica `/health`
    * @param {() => void} [options.onWrite] se llama tras cada escritura local
    * @param {{ runnerFactory?: (name: string) => object, buildPrompt?: (a: object, b: object) => string }} [options.llm] ejecutor semántico del escaneo de conflictos
    * @param {(project: string) => object} [options.syncStatus] por defecto, el estado local del almacén
@@ -68,6 +70,7 @@ export class HttpServer {
     this.cwd = options.cwd ?? (() => process.cwd());
     this.socketPath = (options.socketPath ?? '').trim();
     this.sessionOwnedToken = options.sessionOwnedToken ?? '';
+    this.daemonToken = options.daemonToken ?? '';
     this.onWrite = options.onWrite;
     this.llm = options.llm;
     this.syncStatus = options.syncStatus ?? storeSyncStatus(store, { defaultProject: options.defaultProject ?? '' });
@@ -133,7 +136,7 @@ export class HttpServer {
     /** @type {RequestContext} */
     const ctx = {
       req, res, path: url.pathname, query: url.searchParams, params: found.params, store: this.store, env: this.env, version: this.version,
-      sessionOwned: this.sessionOwnedToken !== '', cwd: this.cwd, syncStatus: this.syncStatus, llm: this.llm,
+      sessionOwned: this.sessionOwnedToken !== '', daemonToken: this.daemonToken, cwd: this.cwd, syncStatus: this.syncStatus, llm: this.llm,
       body: (limit) => {
         bodyPromise ??= readBody(req, limit);
         return bodyPromise;
@@ -154,11 +157,11 @@ export class HttpServer {
 
   /**
    * Enlaza el listener y empieza a atender.
-   * @returns {Promise<{ address: import('node:net').AddressInfo | string, reused: boolean }>}
-   *   `reused`: otra instancia del mismo almacén ya posee el puerto (no es un error)
+   * @returns {Promise<{ address: import('node:net').AddressInfo | string }>}
+   * @throws {Error} si el puerto está ocupado, también cuando lo posee otra instancia del mismo almacén
    */
   async listen() {
-    if (this.closed) return { address: '', reused: false };
+    if (this.closed) return { address: '' };
     let address;
     try {
       if (this.socketPath !== '') {
@@ -178,8 +181,7 @@ export class HttpServer {
     } catch (err) {
       if (err.code === 'EADDRINUSE' && this.sessionOwnedToken === '' && this.socketPath === '') {
         if (await this.#instanceOwnsPort()) {
-          this.log(`[odin] HTTP server did not bind on 127.0.0.1:${this.port}: an existing instance owns the port`);
-          return { address: `127.0.0.1:${this.port}`, reused: true };
+          throw new Error(`odin server: listen 127.0.0.1:${this.port}: an existing instance owns the port`);
         }
         throw new Error(`odin server: listen 127.0.0.1:${this.port}: already owned by a different or legacy instance`);
       }
@@ -195,7 +197,7 @@ export class HttpServer {
       }
     }
     this.log(`[odin] HTTP server listening on ${typeof address === 'string' ? address : `127.0.0.1:${address.port}`}`);
-    return { address, reused: false };
+    return { address };
   }
 
   async #instanceOwnsPort() {

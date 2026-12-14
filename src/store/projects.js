@@ -70,18 +70,27 @@ export function listProjectNames(store) {
 }
 
 /**
- * Proyectos con sus recuentos, de más a menos observaciones.
+ * Proyectos con sus recuentos, de más a menos observaciones. Con `org` solo se cuentan las
+ * observaciones de esa organización y solo salen los proyectos que tienen alguna; las sesiones
+ * y los prompts no tienen organización, así que se cuentan enteros.
  * @param {import('./store.js').Store} store
+ * @param {string} [org] coincidencia exacta
  * @returns {{ name: string, observation_count: number, session_count: number, prompt_count: number, directories: string[] }[]}
  */
-export function listProjectsWithStats(store) {
+export function listProjectsWithStats(store, org = '') {
   const { db } = store;
   const byName = new Map();
   const entry = (name) => {
     if (!byName.has(name)) byName.set(name, { name, observation_count: 0, session_count: 0, prompt_count: 0, directories: [] });
     return byName.get(name);
   };
-  for (const r of db.all("SELECT project, COUNT(*) AS cnt FROM observations WHERE project IS NOT NULL AND project != '' AND deleted_at IS NULL GROUP BY project")) {
+  const observations = db.all(
+    `SELECT project, COUNT(*) AS cnt FROM observations
+     WHERE project IS NOT NULL AND project != '' AND deleted_at IS NULL${org === '' ? '' : ' AND org = ?'} GROUP BY project`,
+    ...(org === '' ? [] : [org]),
+  );
+  const selected = (name) => org === '' || byName.has(name);
+  for (const r of observations) {
     entry(r.project).observation_count = Number(r.cnt);
   }
   const sessions = new Map();
@@ -92,12 +101,13 @@ export function listProjectsWithStats(store) {
     sessions.set(r.project, data);
   }
   for (const [name, data] of sessions) {
+    if (!selected(name)) continue;
     const e = entry(name);
     e.session_count = data.count;
     e.directories = [...data.dirs];
   }
   for (const r of db.all("SELECT project, COUNT(*) AS cnt FROM user_prompts WHERE project IS NOT NULL AND project != '' GROUP BY project")) {
-    entry(r.project).prompt_count = Number(r.cnt);
+    if (selected(r.project)) entry(r.project).prompt_count = Number(r.cnt);
   }
   return [...byName.values()].sort((a, b) => b.observation_count - a.observation_count);
 }

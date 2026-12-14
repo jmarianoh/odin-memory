@@ -79,10 +79,10 @@ Módulos: `src/store/{errors,schema,data-dir,instance-id,generation,db,migrate,s
 
 ## `migrate.js`
 
-- `COLUMN_MIGRATIONS`: lista (vacía) de `{ table, column, definition }` aplicadas con `addColumnIfNotExists`, que consulta `PRAGMA table_info(<tabla>)` y, si falta, ejecuta `ALTER TABLE <tabla> ADD COLUMN <columna> <definición>`.
+- `COLUMN_MIGRATIONS`: lista de `{ table, column, definition }`; hoy una sola entrada, `observations.org TEXT` (en una base nueva la columna es la última de la tabla, así que el orden coincide con el de una base migrada). `SCHEMA_VERSION` sigue en 1 porque las columnas son aditivas. Se aplican con `addColumnIfNotExists`, que consulta `PRAGMA table_info(<tabla>)` y, si falta, ejecuta `ALTER TABLE <tabla> ADD COLUMN <columna> <definición>`.
 - `migrate(db)` (dentro de una transacción), en este orden:
   1. `db.exec(TABLES_AND_INDEXES)`.
-  2. `COLUMN_MIGRATIONS`.
+  2. `COLUMN_MIGRATIONS` y después `db.exec(MIGRATED_COLUMN_INDEXES)` (`schema.js`): los índices sobre columnas añadidas (`idx_obs_org`) no pueden ir en `TABLES_AND_INDEXES`, porque una base anterior aún no tiene la columna.
   3. `backfillLegacySessionOwnershipModes(db)` (abajo).
   4. `migrateFts(db)`.
   5. `INSERT OR IGNORE INTO sync_state (target_key, lifecycle, updated_at) VALUES ('cloud', 'idle', datetime('now'))`.
@@ -90,7 +90,7 @@ Módulos: `src/store/{errors,schema,data-dir,instance-id,generation,db,migrate,s
   7. `UPDATE sync_state SET lifecycle='inbox', last_enqueued_seq=0, last_acked_seq=0, last_pulled_seq=0 WHERE target_key='cloud:inbox' AND (lifecycle <> 'inbox' OR last_enqueued_seq <> 0 OR last_acked_seq <> 0 OR last_pulled_seq <> 0)`.
 - `backfillLegacySessionOwnershipModes(db)`: clasifica las sesiones que tienen `ownership_mode` NULL. Primero, en una sola sentencia, `UPDATE sessions SET ownership_mode = 'shared' WHERE ownership_mode IS NULL AND id NOT LIKE 'manual-save-%' AND ifnull(trim(project), '') <> ''` (el `LIKE` de SQLite no distingue mayúsculas: `MANUAL-SAVE-x` cuenta como guardado manual). Después recorre las que siguen en NULL con proyecto y marca `project_owned` solo las que cumplen `manualSaveOwnerProject(id, project)`: el ID empieza exactamente por `manual-save-` y su sufijo, normalizado, es el proyecto normalizado (`manual-save-Mi--Proyecto` pertenece a `mi-proyecto`). El resto queda en NULL: **nunca se infiere la propiedad solo por el ID**. Es idempotente.
 - `migrateFts(db)`: para cada tabla FTS decide si hay que reconstruir.
-  - Tabla correcta (`ftsTableMatches`): existe en `sqlite_master`; sus columnas visibles (`SELECT name FROM pragma_table_xinfo(?) WHERE hidden = 0 ORDER BY cid`) son exactamente las esperadas en orden; y su DDL, sin espacios y en minúsculas, contiene `createvirtualtable<tabla>usingfts5(`, `tokenize='trigram'`, `content='<tabla de contenido>'` y `content_rowid='id'`.
+  - Tabla correcta (`ftsTableMatches`): existe en `sqlite_master`; sus columnas visibles (`SELECT name FROM pragma_table_xinfo(?) WHERE hidden = 0 ORDER BY cid`) son exactamente las esperadas en orden; y su DDL, sin espacios y en minúsculas, contiene `createvirtualtable<tabla>usingfts5(`, `tokenize='trigramremove_diacritics1'` (con los espacios ya quitados), `content='<tabla de contenido>'` y `content_rowid='id'`.
   - Triggers correctos (`ftsTriggersMatch`): cada trigger existe y su DDL normalizado contiene los fragmentos indicados en el código de referencia de `migrate.js`:
     - `obs_fts_insert`: `afterinsertonobservations`, `whennew.deleted_atisnull`
     - `obs_fts_delete`: `beforedeleteonobservations`, `whenold.deleted_atisnull`, `deletefromobservations_ftswhererowid=old.id`
@@ -101,6 +101,7 @@ Módulos: `src/store/{errors,schema,data-dir,instance-id,generation,db,migrate,s
     - `prompt_fts_update`: `beforeupdateonuser_prompts`, `deletefromprompts_ftswhererowid=old.id`
     - `prompt_fts_update_insert`: `afterupdateonuser_prompts`
   - Reconstrucción: `DROP` de los cuatro triggers y de la tabla, `CREATE VIRTUAL TABLE`, `CREATE TRIGGER` ×4 y repoblado con `INSERT … SELECT` desde la tabla de contenido (observaciones: solo `deleted_at IS NULL`; prompts: todas). Las sentencias de `schema.js` son las definitivas.
+  - El tokenizador es `trigram remove_diacritics 1`: «sesion» encuentra «sesión» y al revés. Una base con el tokenizador anterior no cumple `ftsTableMatches` y su índice se reconstruye al abrirla, sin tocar las filas. Las búsquedas con LIKE (términos de menos de 3 caracteres) sí distinguen tildes.
   - Los triggers de borrado usan `DELETE FROM <fts> WHERE rowid = old.id` y **nunca** el comando especial `'delete'` de FTS5: con el tokenizador trigram no es seguro.
 - `readUserVersion(db)`: `PRAGMA user_version` como número.
 - `runStartupMigrations(db, generation, log)` dentro de `generation.withStartupChecks`:

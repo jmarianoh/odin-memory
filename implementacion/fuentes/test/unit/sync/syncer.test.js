@@ -308,8 +308,11 @@ test('exportar acota por proyecto y todos los proyectos', async (t) => {
 test('las funciones puras de la exportación', () => {
   const obs = (id, created, updated) => ({ sync_id: id, created_at: created, updated_at: updated, session_id: 's' });
   const list = [obs('a', '2026-01-01 10:00:00', '2026-01-01 10:00:00'), obs('b', '2026-01-01 10:00:00', '2026-03-01 10:00:00'), obs('c', '2026-01-01 10:00:00', '2026-01-01 10:00:00')];
-  assert.equal(filterObservationsForExport(list, new Set(), ''), list);
-  assert.deepEqual(filterObservationsForExport(list, new Set(['a', 'b']), '2026-02-01T00:00:00Z').map((o) => o.sync_id), ['b', 'c']);
+  assert.equal(filterObservationsForExport(list, new Set(), '', new Map()), list);
+  const pick = (updates) => filterObservationsForExport(list, new Set(['a', 'b']), '2026-04-01T00:00:00Z', new Map(Object.entries(updates))).map((o) => o.sync_id);
+  assert.deepEqual(pick({ a: '2026-01-01 10:00:00.000000000', b: '2026-01-01 10:00:00.000000000' }), ['b', 'c'], 'el corte es la versión exportada, no el último chunk');
+  assert.deepEqual(pick({ a: '', b: '' }), ['c'], 'sin versión conocida del borrado, corta el último chunk');
+  assert.deepEqual(pick({ a: '2026-01-01 10:00:00.000000000' }), ['b', 'c'], 'conocida sin versión legible: se reexporta');
 
   const chunk = { sessions: [], observations: [obs('x', '', '')], prompts: [{ session_id: 's2' }] };
   includeObservationParentSessions(chunk, [{ id: 's' }, { id: 's2' }, { id: 's3' }]);

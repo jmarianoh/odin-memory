@@ -1,5 +1,6 @@
 import { readSync } from 'node:fs';
 import { fsErrorText } from '../runtime/fs-error.js';
+import { goTrim } from '../store/text.js';
 
 export { fsErrorText };
 
@@ -52,6 +53,8 @@ export function readLineSync(fd = 0) {
  * @property {object} [mcp] sobrescrituras del servidor MCP (pruebas): `input`, `output`, `graceMs`, `processRef`
  * @property {{ resolveRunner?: Function, buildPrompt?: Function }} [llm] ejecutor semántico del escaneo (pruebas)
  * @property {object} [serve] sobrescrituras de `odin serve` (pruebas): `input`, `processRef`, `signal`, `graceMs`, `log`, `ready`
+ * @property {(port: number) => Promise<import('../daemon/index.js').ProbeResult>} [probeDaemon] sonda del servidor local (pruebas)
+ * @property {object} [daemon] sobrescrituras de los comandos del servidor en segundo plano (pruebas): `readyMs`, `lockMs`, `termMs`, `killMs`, `pollMs`, `signal`
  */
 
 /** `fmt.Println`. */
@@ -67,6 +70,15 @@ export function fatal(cli, error) {
 /** Termina con el código dado. */
 export function exit(code) {
   throw new CliExit(code);
+}
+
+/** Valor recortado de `--org` en `args[i + 1]`; sin valor termina con código 1. */
+export function orgValue(cli, args, i) {
+  if (i + 1 >= args.length || args[i + 1].startsWith('-')) {
+    cli.err('error: --org requires a value\n');
+    exit(1);
+  }
+  return goTrim(args[i + 1]);
 }
 
 /**

@@ -149,13 +149,13 @@ test('mem_context aplica el presupuesto de bytes y añade el pie de estadística
   const { store, run } = setup(t);
   const sessionsOnly = (await run('mem_context')).json.result;
   assert.match(sessionsOnly, /^## Memory from Previous Sessions\n\n### Recent Sessions\n- \*\*alfa\*\* \(.+\) \[0 observations\]/);
-  assert.match(sessionsOnly, /Memory stats: 2 sessions, 0 observations across projects: none$/);
+  assert.match(sessionsOnly, /Memory stats: 1 sessions, 0 observations across projects: none$/);
   const empty = createServer(openTempStore(t), {}, null, { env: {} });
   const emptyRes = await empty.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'mem_context', arguments: {} } });
   assert.equal(JSON.parse(emptyRes.result.content[0].text).result, 'No previous session memories found.');
   for (let i = 0; i < 12; i++) addObservation(store, { session_id: 's1', type: 'manual', title: `Hallazgo ${i}`, content: 'x'.repeat(400) });
   const full = await run('mem_context');
-  assert.match(full.json.result, /\n---\nMemory stats: 2 sessions, 12 observations across projects: alfa$/);
+  assert.match(full.json.result, /\n---\nMemory stats: 1 sessions, 12 observations across projects: alfa$/);
   const small = await run('mem_context', { max_bytes: 700 });
   assert.ok(Buffer.byteLength(small.json.result) <= 700);
   assert.ok(Buffer.byteLength(small.json.result) < Buffer.byteLength(full.json.result));

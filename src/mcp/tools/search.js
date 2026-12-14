@@ -19,6 +19,7 @@ export function searchTool(ctx) {
     const type = strArg(args, 'type');
     const projectOverride = strArg(args, 'project');
     const scope = strArg(args, 'scope');
+    const org = goTrim(strArg(args, 'org'));
     const matchMode = strArg(args, 'match_mode');
     const responseFormat = strArg(args, 'response_format');
     const allProjects = boolArg(args, 'all_projects', false);
@@ -43,7 +44,7 @@ export function searchTool(ctx) {
 
     let results;
     try {
-      results = searchObservationPreviews(store, query, { type, project: searchProject, scope, limit, match_mode: matchMode });
+      results = searchObservationPreviews(store, query, { type, project: searchProject, scope, org, limit, match_mode: matchMode });
     } catch (err) {
       return errorResult(`Search error: ${err.message}. Try simpler keywords.`);
     }
@@ -75,6 +76,7 @@ export function searchTool(ctx) {
       const entry = { id: r.id, sync_id: r.sync_id, title: r.title, type: r.type, state, scope: r.scope, pinned: r.pinned };
       if (r.project != null) entry.project = r.project;
       if (r.topic_key != null && r.topic_key !== '') entry.topic_key = r.topic_key;
+      if (r.org != null) entry.org = r.org;
       if (r.review_after != null) entry.review_after = r.review_after;
       structured.push(entry);
       const rels = relations[r.sync_id];

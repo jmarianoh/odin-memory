@@ -7,7 +7,7 @@ Una **sesión de runtime** es la sesión que el agente anfitrión (Copilot) abre
 ## Ampliaciones
 
 - **`errors.js`**: códigos `session_isolation_conflict` («isolated session registration requires an empty directory; existing runtime-bound sessions cannot be reused») y `runtime_session_scope_conflict` («runtime session scope conflict»).
-- **`observations.js`**: `insertObservationRow(db, { session_id, type, title, content, tool_name, project, scope, topic_key, hash })` → `id`: `INSERT INTO observations (sync_id, session_id, type, title, content, tool_name, project, scope, topic_key, normalized_hash, revision_count, duplicate_count, last_seen_at, updated_at) VALUES (newSyncId('obs'), …, CAST(? AS TEXT), …, 1, 1, datetime('now'), datetime('now'))` y fija `review_after` si el tipo tiene plazo. `addObservation` pasa a usarla (comportamiento idéntico).
+- **`observations.js`**: `insertObservationRow(db, { session_id, type, title, content, tool_name, project, scope, org, topic_key, hash })` → `id`: `INSERT INTO observations (sync_id, session_id, type, title, content, tool_name, project, scope, org, topic_key, normalized_hash, revision_count, duplicate_count, last_seen_at, updated_at) VALUES (newSyncId('obs'), …, CAST(? AS TEXT), …, 1, 1, datetime('now'), datetime('now'))` y fija `review_after` si el tipo tiene plazo. `addObservation` pasa a usarla (comportamiento idéntico).
 - **`sessions.js`**: `endSession` delega en `endSessionInTransaction(db, id, summary)`, que ejecuta `UPDATE sessions SET ended_at = datetime('now'), summary = ? WHERE id = ?` (sin filas afectadas: termina sin error) y anota la sesión en el diario. Se exportan `foreignRecordOwner`, `sessionRow` y `journalSession`.
 
 ## `project/worktree.js`
@@ -42,7 +42,7 @@ Argumentos: id raíz, proyecto, directorio, modo, `resume`, `isolated`. Valida e
 3. Si `id !== raíz`, `validateIsolation(id)`.
 4. `{ project, mode, found } = sessionOwnership(id)`; `identityRepaired = !found`.
 5. **Reclamación**: si existe, el modo pedido es `project_owned` y no tiene dueño, y está **terminada**: si `foreignRecordOwner` halla otro proyecto → `SessionProjectConflictError`; `UPDATE sessions SET project = ?, ownership_mode = ? WHERE id = ? AND ended_at IS NOT NULL AND ifnull(trim(project, <espacios>), '') = ''` debe afectar exactamente 1 fila (si no, error); anota la sesión; marca `claimed` y termina la transacción **confirmándola**. Tras confirmar, la función lanza `session_already_ended`: la propiedad queda asignada, pero no se reabre la sesión.
-6. Si existe: `registrationProjectError(id, …)`; si hay error y se está reanudando a una continuación (`resume && id !== raíz`), se convierte en `SessionProjectConflictError(id, existingProject, proyecto)`; si no, se relanza. `identityRepaired` = falta proyecto, falta modo o el directorio está en blanco.
+6. Si existe: `registrationProjectError(id, …)`; si hay error y se está reanudando a una continuación (`resume && id !== raíz`), se convierte en `SessionProjectConflictError(id, existingProject, proyecto)`; si no, se relanza. `identityRepaired` = falta proyecto, falta modo, o el directorio está en blanco y la sesión no es `project_owned` (o lo es y ahora llega un directorio): una sesión con propiedad de proyecto sin directorio está completa.
 7. Datos de registro: los pedidos, salvo que la sesión no exista y haya alcance heredado (entonces los del alcance heredado).
 8. `startSessionRow(id, proyecto, directorio, modo)`:
    ```sql
@@ -56,7 +56,7 @@ Argumentos: id raíz, proyecto, directorio, modo, `resume`, `isolated`. Valida e
    WHERE sessions.ended_at IS NULL
    ```
    (con `started_at = now()`, `local_creation_project = proyecto` y `SQL_WHITESPACE_TRIM_SET` en los tres `trim`). Si no afecta ninguna fila (la sesión terminó) → `session_already_ended`.
-9. Si `identityRepaired`, anota la sesión en el diario (se omite si el directorio es vacío).
+9. Si `identityRepaired`, anota la sesión en el diario (sin directorio solo viaja si es `project_owned`).
 
 Funciones públicas:
 - `startSession(store, id, project, directory, mode = 'shared')`: sin reanudar, sin aislar.

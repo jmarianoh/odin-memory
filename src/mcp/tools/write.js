@@ -9,7 +9,7 @@ import { goTrim } from '../../store/text.js';
 import { boolArg, intArg, strArg } from '../args.js';
 import { defaultSessionId, errorWithMeta, readProjectErrorResult, respondWithProject, addErrorMetadata } from '../envelope.js';
 import { errorResult, jsonMarshal, textResult, goQuote } from '../json.js';
-import { captureProjectDetector, resolveReadProject } from '../projects.js';
+import { captureProjectDetector, inspectOrg, resolveReadProject } from '../projects.js';
 import { captureProjectEvidence, ensureImplicitSession, resolveFallbackSessionId } from '../session-helpers.js';
 import { absolutePathWarning, truncationWarning } from '../warnings.js';
 import { prepareWriteProject } from '../write-support.js';
@@ -49,6 +49,7 @@ export function saveTool(ctx) {
     let type = strArg(args, 'type');
     let sessionId = strArg(args, 'session_id');
     const scope = strArg(args, 'scope');
+    const org = goTrim(strArg(args, 'org'));
     const topicKey = strArg(args, 'topic_key');
     const projectChoice = strArg(args, 'project');
     let capturePrompt;
@@ -90,7 +91,7 @@ export function saveTool(ctx) {
     let savedId;
     try {
       ({ id: savedId } = addObservation(store, {
-        project_provenance: provenance, session_id: sessionId, type, title, content, project, scope, topic_key: topicKey,
+        project_provenance: provenance, session_id: sessionId, type, title, content, project, scope, org: org || inspectOrg(ctx), topic_key: topicKey,
       }));
     } catch (err) {
       return errorResult(`Failed to save: ${err.message}`);

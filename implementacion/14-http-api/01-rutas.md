@@ -9,7 +9,7 @@ Las rutas con **id** forman el *contrato de runtime* (`GET /runtime-contract`); 
 | Ruta | Respuesta |
 |---|---|
 | `GET /compatibility` (`auth`) | `activeCompatibility(store)` con `Cache-Control: no-store` |
-| `GET /health` | `200 {"status":"ok","service":"odin-memory","version":<VERSION>,"instance_id":<id del almacén>,"capabilities":{"isolated_session_registration":true,"root_session_resume":true,"runtime_session_resolution":true}}`. Si leer las estadísticas falla: `500 health check failed` |
+| `GET /health` | `200 {"status":"ok","service":"odin-memory","version":<VERSION>,"instance_id":<id del almacén>,"capabilities":{"isolated_session_registration":true,"root_session_resume":true,"runtime_session_resolution":true}}`, más `daemon_token` al final solo si el servidor lo lanzó `odin run -d`. Comprueba la base con una lectura acotada (`SELECT EXISTS(…)` sobre sesiones, observaciones y prompts, sin recuentos); si falla: `500 health check failed` |
 | `GET /runtime-contract` | El contrato (abajo) más `instance_id` |
 | `GET /sync/status` | Estado de sincronización del proyecto (ver `02-servidor-y-serve.md`). Con `all_projects` verdadero: `400 unsupported_project_scope` («all_projects is not supported for sync status») |
 
@@ -39,7 +39,7 @@ Las rutas con **id** forman el *contrato de runtime* (`GET /runtime-contract`); 
 
 | Ruta (id) | Detalle |
 |---|---|
-| `POST /observations` (`observation-add`) | Cuerpo: `session_id`, `title`, `content` (obligatorios), `type`, `tool_name`, `project`, `scope`, `topic_key`, `operation_id`, `capture_prompt` (bool), `current_prompt`, `project_provenance`. Orden de validación: título (`ValidateObservationTitle`) → `session_id`/`content` (`400 session_id and content are required`) → si `operation_id` ya está confirmada se salta la comprobación de sesión → `validateSessionProject`. `201 {"id","status":"saved"}`. Si no es una repetición: captura el prompt (`current_prompt`, salvo `capture_prompt:false`; un fallo se registra y se ignora) y avisa de escritura. Errores: 400 título/contenido, `409` operación en conflicto, `410` operación expirada, `409` de propiedad (ver `README.md`) |
+| `POST /observations` (`observation-add`) | Cuerpo: `session_id`, `title`, `content` (obligatorios), `type`, `tool_name`, `project`, `scope`, `org`, `topic_key`, `operation_id`, `capture_prompt` (bool), `current_prompt`, `project_provenance`. Orden de validación: título (`ValidateObservationTitle`) → `session_id`/`content` (`400 session_id and content are required`) → si `operation_id` ya está confirmada se salta la comprobación de sesión → `validateSessionProject`. `201 {"id","status":"saved"}`. Si no es una repetición: captura el prompt (`current_prompt`, salvo `capture_prompt:false`; un fallo se registra y se ignora) y avisa de escritura. Errores: 400 título/contenido, `409` operación en conflicto, `410` operación expirada, `409` de propiedad (ver `README.md`) |
 | `GET /observations/save-result` (`observation-save-result`) | `?operation_id=` (obligatorio, `400`). `200 {"id","status":"committed"}`; `404 {"code":"observation_save_result_not_found"}`; `410` si la observación fue borrada |
 | `POST /observations/passive` (`observation-passive`) | Cuerpo: `session_id` (obligatorio), `content`, `project`, `source`, `project_provenance`. `200 {"extracted","saved","duplicates"}`. Avisa de escritura |
 | `GET /observations`, `GET /observations/recent` | `?scope=`, `?limit=` (20). `GET /observations` acepta `?sort=created_at:desc` (otro valor: `400 unsupported sort: use created_at:desc`). Lista de observaciones |
@@ -54,8 +54,8 @@ Las rutas con **id** forman el *contrato de runtime* (`GET /runtime-contract`); 
 
 | Ruta (id) | Detalle |
 |---|---|
-| `GET /search` (`search`) | `?q=` obligatorio; `?type=`, `?scope=`, `?limit=` (10), `?match_mode=all\|any`, `?response_format=compact`. Sin formato: lista de observaciones con `rank`. `compact`: `{"result":"Found N memories."\|"No memories found for: \"q\"","results":[…proyección compacta, con relaciones]}`. Errores: `400 q parameter is required`, `400 invalid match_mode "x": must be "all" or "any"`, `400 invalid response_format "x": must be "compact"` |
-| `GET /prompts/search` (`prompt-search`) | `?q=` obligatorio, `?limit=` (10). Lista de prompts |
+| `GET /search` (`search`) | `?q=` obligatorio; `?type=`, `?scope=`, `?org=` (exacta), `?limit=` (10), `?match_mode=all\|any`, `?response_format=compact`. Sin formato: lista de observaciones con `rank`. `compact`: `{"result":"Found N memories."\|"No memories found for: \"q\"","results":[…proyección compacta, con relaciones]}`. Errores: `400 fts query too large: …` (más de 65 536 bytes o, con términos cortos, de 768 términos; ambos formatos), `400 q parameter is required`, `400 invalid match_mode "x": must be "all" or "any"`, `400 invalid response_format "x": must be "compact"` |
+| `GET /prompts/search` (`prompt-search`) | `?q=` obligatorio, `?limit=` (10). Lista de prompts. `400 fts query too large: …` como en `/search` |
 | `GET /prompts/recent` | `?limit=` (20) |
 | `GET /timeline` (`timeline`) | `?observation_id=` obligatorio; `?before=`, `?after=` (5). `{"focus","before","after","session_info","total_in_range"}` (las entradas de `before`/`after` llevan `is_focus`). `404 observation not found`; `404 observation not found in resolved project` |
 | `GET /review` (`review-list`) | `?limit=` (10). `{"observations":[{id,sync_id,title,type,state,project?,review_after?}],"count"}` |
@@ -63,15 +63,15 @@ Las rutas con **id** forman el *contrato de runtime* (`GET /runtime-contract`); 
 | `GET /context` (`context`) | `?scope=`, `?observations=`, `?prompts=`, `?sessions=`, `?pinned=` (0 = por defecto, negativo = omitir la sección, positivo ≤ 500), `?compact=`, `?older_history=`, `?max_bytes=` (dígitos con `+` opcional, ≤ 65536; lo no numérico = 0). `{"context":<texto>}` |
 | `GET /context/compaction` (`compaction-context`) | `?session_id=` obligatorio (`400`); `404 session not found` |
 | `GET /stats` (`stats`) | Estadísticas del proyecto, o globales con `all_projects`. `500 stats unavailable` |
-| `GET /projects` (`projects`) | `{"projects":[{name,observation_count,session_count,prompt_count,directories}],"count"}` |
-| `GET /project/current` (`current-project`) | `?cwd=` (por defecto el del proceso). `{"project","project_source","project_path","cwd","available_projects"}` (+`warning`, `error_hint`). Con directorio ambiguo responde `200` con los datos parciales |
+| `GET /projects` (`projects`) | `?org=` (como `listProjectsWithStats`). `{"projects":[{name,observation_count,session_count,prompt_count,directories}],"count"}` |
+| `GET /project/current` (`current-project`) | `?cwd=` (por defecto el del proceso). `{"project","project_source","project_path","cwd","available_projects"}` (+`org`, `warning`, `error_hint`). Con directorio ambiguo responde `200` con los datos parciales |
 
 ## Prompts
 
 | Ruta (id) | Detalle |
 |---|---|
 | `POST /prompts` (`prompt-add`) | Cuerpo: `session_id`, `content` (obligatorios), `project` (si falta hereda el de la sesión), `source_inbox_id` (idempotente por sesión y bandeja), `project_provenance`. `201 {"id","status":"saved"}`; avisa de escritura solo si se insertó. `409` si la bandeja se borró |
-| `POST /prompts/capture-decision` (`prompt-capture-decision`) | Cuerpo estricto y único: `source` = `"copilot"`, `cwd` no vacío, `content` (cadena). Contenido vacío → `{"decision":"skip"}`. Si no, `{"decision":"capture", …datos de proyecto}`. No persiste nada ni avisa de escritura. `400 source must be copilot, cwd must be nonblank, and content must be a string` |
+| `POST /prompts/capture-decision` (`prompt-capture-decision`) | Cuerpo estricto y único: `source` = `"copilot"`, `cwd` no vacío, `content` (cadena). Contenido vacío, o que empieza por un mensaje inyectado por el entorno del agente (`<task-notification>`, `<agent-message`, `<system-reminder>`, `<ci-monitor-event>`) → `{"decision":"skip"}`. Si no, `{"decision":"capture", …datos de proyecto}`. No persiste nada ni avisa de escritura. `400 source must be copilot, cwd must be nonblank, and content must be a string` |
 | `DELETE /prompts/{id}` (`auth`) | `200 {"id","status":"deleted"}`; `400 invalid prompt id`; `404`. Avisa de escritura |
 
 ## Copia de seguridad

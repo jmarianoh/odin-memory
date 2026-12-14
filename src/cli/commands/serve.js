@@ -5,6 +5,7 @@ import { goTrim } from '../../store/text.js';
 import { VERSION } from '../../version/index.js';
 import { autosyncSyncStatus, localSyncStatus, tryStartAutosync } from '../autosync.js';
 import { fatal } from '../runtime.js';
+import { daemonChild } from './daemon.js';
 
 /** El proceso padre cerró su extremo antes de que el servidor estuviera listo: no es un fallo. */
 class ParentClosedError extends Error {}
@@ -80,6 +81,17 @@ export async function cmdServe(cli, config) {
   } catch (err) {
     return fatal(cli, err);
   }
+  return serveWith(cli, config, options);
+}
+
+/**
+ * Cuerpo común de `odin serve` y `odin run`: almacén, servidor, sincronización
+ * automática y espera de señales.
+ * @param {import('../runtime.js').Cli} cli
+ * @param {{ dataDir: string }} config
+ * @param {{ sessionOwned: boolean, port: number, socketPath: string }} options
+ */
+export async function serveWith(cli, config, options) {
   const hooks = cli.serve ?? {};
   const input = hooks.input ?? process.stdin;
   const processRef = hooks.processRef ?? process;
@@ -111,6 +123,7 @@ export async function cmdServe(cli, config) {
     return;
   }
 
+  const daemon = options.sessionOwned ? null : daemonChild(cli.env, config.dataDir);
   const autosync = tryStartAutosync(cli, store, config);
   const server = new HttpServer(store, {
     syncStatus: autosyncSyncStatus(autosync, localSyncStatus(cli, store, config)),
@@ -122,6 +135,7 @@ export async function cmdServe(cli, config) {
     socketPath: options.socketPath,
     llm: cli.llm ? { runnerFactory: cli.llm.resolveRunner, buildPrompt: cli.llm.buildPrompt } : { runnerFactory: (name) => newRunner(name, { env: cli.env }), buildPrompt: buildStorePrompt },
     sessionOwnedToken: options.sessionOwned ? cli.env.ODIN_TOKEN : '',
+    daemonToken: daemon?.token ?? '',
     log,
     onReady: options.sessionOwned
       ? (address) => {
@@ -129,7 +143,7 @@ export async function cmdServe(cli, config) {
           const record = { protocol: SESSION_OWNED_PROTOCOL, endpoint: `http://127.0.0.1:${address.port}`, pid: process.pid, instance_id: store.instanceId };
           cli.out(`${JSON.stringify(record)}\n`);
         }
-      : undefined,
+      : daemon?.onReady,
   });
 
   let reason = 'closed';
@@ -148,11 +162,7 @@ export async function cmdServe(cli, config) {
   try {
     const listening = await server.listen();
     hooks.ready?.({ server, address: listening.address });
-    if (listening.reused) {
-      reason = 'reused';
-    } else {
-      reason = await Promise.race([server.generationInvalidated.then(() => 'generation'), parentEof, signals]);
-    }
+    reason = await Promise.race([server.generationInvalidated.then(() => 'generation'), parentEof, signals]);
   } catch (err) {
     if (err instanceof ParentClosedError) reason = 'parent';
     else failure = err;

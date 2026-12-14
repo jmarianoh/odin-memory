@@ -82,7 +82,6 @@ export function sessionRow(db, id) {
 }
 
 export function journalSession(db, row) {
-  if (goTrim(row.directory ?? '') === '') return; // una sesión sin directorio no se sincroniza
   journalMutation(db, {
     entity: SYNC_ENTITY.session,
     entityKey: row.id,

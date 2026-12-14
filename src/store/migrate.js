@@ -1,6 +1,7 @@
 import { normalizeProject } from '../project/canonical.js';
 import {
   DEFAULT_SYNC_TARGET_KEY,
+  MIGRATED_COLUMN_INDEXES,
   OBSERVATIONS_FTS_COLUMNS,
   OBSERVATIONS_FTS_DEFINITION,
   OBSERVATIONS_FTS_TRIGGERS,
@@ -16,10 +17,12 @@ import {
 
 /**
  * Columnas añadidas después del esquema inicial, en orden. Cada entrada se aplica
- * con `addColumnIfNotExists`. Vacía mientras `SCHEMA_VERSION` siga en 1.
+ * con `addColumnIfNotExists`; `SCHEMA_VERSION` sigue en 1 porque son aditivas.
  * @type {{ table: string, column: string, definition: string }[]}
  */
-export const COLUMN_MIGRATIONS = [];
+export const COLUMN_MIGRATIONS = [
+  { table: 'observations', column: 'org', definition: 'TEXT' },
+];
 
 /** Espera máxima (ms) por el bloqueo de escritura durante la migración. */
 const MIGRATION_BUSY_TIMEOUT_MS = 60_000;
@@ -60,7 +63,7 @@ function ftsTableMatches(db, table, expectedColumns, contentTable) {
   const ddl = normalizeSql(row.sql);
   return (
     ddl.includes(`createvirtualtable${table}usingfts5(`) &&
-    ddl.includes("tokenize='trigram'") &&
+    ddl.includes("tokenize='trigramremove_diacritics1'") &&
     ddl.includes(`content='${contentTable}'`) &&
     ddl.includes("content_rowid='id'")
   );
@@ -144,6 +147,7 @@ export function migrate(db) {
   for (const { table, column, definition } of COLUMN_MIGRATIONS) {
     addColumnIfNotExists(db, table, column, definition);
   }
+  db.exec(MIGRATED_COLUMN_INDEXES);
   backfillLegacySessionOwnershipModes(db);
   migrateFts(db);
   db.run(

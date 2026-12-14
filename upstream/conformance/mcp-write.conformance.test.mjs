@@ -311,3 +311,28 @@ test('proyecto fijado para el proceso', { skip }, async () => {
   await same(pair, 'prompt en sesión desconocida con proyecto fijo', 'mem_save_prompt', { content: 'z', session_id: 'no-existe' });
   assertSameState(pair, 'proyecto fijado');
 });
+
+test('mem_save con org, mem_save_prompt con directorio y juicio con bloques privados', { skip }, async () => {
+  const pair = await startPair(repo);
+  const other = join(base, 'repo-otro');
+  mkdirSync(join(other, '.engram'), { recursive: true });
+  mkdirSync(join(other, '.odin-memory'));
+  execFileSync('git', ['init', '-q', other]);
+  for (const dir of ['.engram', '.odin-memory']) writeFileSync(join(other, dir, 'config.json'), '{"project_name":"con-org","org":"acme"}');
+  await same(pair, 'org explícita', 'mem_save', { title: 'Redis como caché distribuida', content: 'uno', org: 'acme' });
+  const { ref, mine } = await same(pair, 'candidatos', 'mem_save', { title: 'Redis como caché compartida', content: 'dos' });
+  await same(pair, 'búsqueda por org', 'mem_search', { query: 'Redis', org: 'acme' });
+  await same(pair, 'proyectos por org', 'mem_list_projects', { org: 'acme' });
+  const judge = (r) => ({ judgment_id: r.json.candidates[0].judgment_id, relation: 'related', reason: 'porque <private>clave</private> sí', evidence: '<private>x</private>' });
+  await same(pair, 'juicio', 'mem_judge', judge(ref), judge(mine));
+  for (const args of [
+    { directory: other }, { cwd: other }, { directory: '', cwd: other }, { directory: 'relativo' }, { directory: 3 }, { cwd: join(base, 'nada') }, { directory: join(other, '.engram', 'config.json') },
+    { directory: ambiguous },
+  ]) await same(pair, `prompt ${JSON.stringify(args)}`, 'mem_save_prompt', { content: 'hola', ...args });
+  // Las fechas del contexto difieren entre procesos: se compara solo el pie.
+  const [a, b] = await Promise.all([pair.reference.call('mem_context', {}), pair.odin.call('mem_context', {})]);
+  const footer = (r) => r.json.result.split('Memory stats: ')[1];
+  assert.equal(footer(b), footer(a));
+  assertSameState(pair, 'org y directorio');
+  assert.deepEqual(rows(pair.odinDb, 'SELECT id, org FROM observations ORDER BY id'), rows(pair.refDb, 'SELECT id, org FROM observations ORDER BY id'));
+});

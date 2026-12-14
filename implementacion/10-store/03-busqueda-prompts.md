@@ -10,6 +10,8 @@ Códigos nuevos del catálogo: `prompt_inbox_deleted` («prompt inbox identity w
 
 - `searchTerms(query)`: `goFields(query)`, quita las comillas `"` de ambos extremos de cada palabra y descarta las vacías.
 - `hasShortFtsTerm(query)`: algún término tiene menos de 3 **caracteres** (puntos de código: `[...term].length`).
+- `validateFtsQueryLength(query)`: más de 65 536 bytes UTF-8 → `StoreError('fts_query_too_large', 'fts query too large: got <n> bytes; maximum is 65536 bytes; shorten the query and retry')`.
+- `validateShortTermQuery(query)`: más de 768 `searchTerms` → el mismo código con `got <n> terms; maximum is 768 terms for short-term search`. Queda por debajo del número de términos con el que SQLite rechaza la expresión LIKE.
 - `escapeLike(term)`: antepone `\` a `\`, `%` y `_`.
 - `candidateTerms(title)`: para cada palabra de `goFields`, quita las comillas de los extremos (descarta vacías) y recorre sus caracteres: cada `"` se escribe como `""` y, si el siguiente carácter también es `"`, se salta (un par de comillas seguidas queda como un solo `""`); la palabra resultante se entrecomilla. **Difiere de `sanitizeFts`**, que duplica todas las comillas interiores.
 - `sanitizeFtsCandidates(title)`: `candidateTerms(title).join(' OR ')`.
@@ -20,15 +22,17 @@ Constantes: pesos `bm25` título 5.0, contenido 1.0, topic_key 3.0; refuerzos `P
 
 ### Opciones (`SearchOptions`)
 
-`{ type, project, scope, limit, match_mode }`. `match_mode` admite `''`/`undefined`, `all` o `any`; otro valor → `StoreError('invalid_match_mode', 'invalid match_mode "<valor>": must be "all" or "any"')`. `project` se normaliza (`normalizeProject`). `limit` es `10` si no es positivo y nunca supera `settings.maxSearchResults`.
+`{ type, project, scope, org, limit, match_mode }`. `org` es coincidencia exacta (`AND o.org = ?`) y se aplica en las tres consultas (topic_key, LIKE y FTS). `match_mode` admite `''`/`undefined`, `all` o `any`; otro valor → `StoreError('invalid_match_mode', 'invalid match_mode "<valor>": must be "all" or "any"')`. `project` se normaliza (`normalizeProject`). `limit` es `10` si no es positivo y nunca supera `settings.maxSearchResults`.
+
+Antes de buscar se llama a `validateFtsQueryLength(query)` y, si se va a usar LIKE, a `validateShortTermQuery(query)`. Lo mismo hace `searchPrompts`; `findCandidates` (`04-relaciones.md`) y el escaneo de conflictos (`11-conflictos-compatibilidad.md`) aplican solo el límite de bytes.
 
 ### `searchObservations(store, query, opts)` y `searchObservationPreviews(store, query, opts)`
 
-Devuelven un arreglo de resultados; cada uno es la fila (con `pinned` booleano) más `rank`. Las vistas previas llevan `id, sync_id, type, title, preview, truncated, project, topic_key, scope, review_after, pinned, created_at, rank` (sin `content`); `preview = substr(content, 1, 300)` y `truncated = length(content) > 300` (booleano). Las completas llevan las columnas de `SELECT_COLUMNS` de observaciones, con `rank`. Ambas siguen el mismo algoritmo:
+Devuelven un arreglo de resultados; cada uno es la fila (con `pinned` booleano) más `rank`. Las vistas previas llevan `id, sync_id, type, title, preview, truncated, project, topic_key, scope, org, review_after, pinned, created_at, rank` (sin `content`); `preview = substr(content, 1, 300)` y `truncated = length(content) > 300` (booleano). Las completas llevan las columnas de `SELECT_COLUMNS` de observaciones, con `rank`. Ambas siguen el mismo algoritmo:
 
-1. **Coincidencia directa por topic_key.** Si `query` contiene `/`: `SELECT <columnas> FROM observations o WHERE o.topic_key = ? AND o.deleted_at IS NULL` con la consulta **tal cual** (sin normalizar), más los filtros `AND o.type = ?`, `AND LOWER(o.project) = ?` y `AND o.scope = ?` (ámbito normalizado) si se indicaron, `ORDER BY o.updated_at DESC LIMIT ?`. Cada fila entra con `rank = -1000`. Un error en esta consulta se ignora.
+1. **Coincidencia directa por topic_key.** Si `query` contiene `/`: `SELECT <columnas> FROM observations o WHERE o.topic_key = ? AND o.deleted_at IS NULL` con la consulta **tal cual** (sin normalizar), más los filtros `AND o.type = ?`, `AND LOWER(o.project) = ?`, `AND o.scope = ?` (ámbito normalizado) y `AND o.org = ?` si se indicaron, `ORDER BY o.updated_at DESC LIMIT ?`. Cada fila entra con `rank = -1000`. Un error en esta consulta se ignora.
 2. **Consulta principal.**
-   - Si `hasShortFtsTerm(query)`: **LIKE**. Para cada término, un grupo `(o.title LIKE ? ESCAPE '\' OR o.content LIKE ? ESCAPE '\' OR o.tool_name LIKE ? ESCAPE '\' OR o.type LIKE ? ESCAPE '\' OR o.project LIKE ? ESCAPE '\' OR o.topic_key LIKE ? ESCAPE '\')` con el patrón `%<escapeLike(término)>%` repetido 6 veces. Los grupos se unen con `AND` (o `OR` si `match_mode = 'any'`). Filtros `AND o.type = ?`, `AND LOWER(o.project) = ?`, `AND o.scope = ?`. Columna `0.0 AS rank`. `ORDER BY datetime(o.updated_at) DESC, o.id DESC LIMIT ?`.
+   - Si `hasShortFtsTerm(query)`: **LIKE**. Para cada término, un grupo `(o.title LIKE ? ESCAPE '\' OR o.content LIKE ? ESCAPE '\' OR o.tool_name LIKE ? ESCAPE '\' OR o.type LIKE ? ESCAPE '\' OR o.project LIKE ? ESCAPE '\' OR o.topic_key LIKE ? ESCAPE '\')` con el patrón `%<escapeLike(término)>%` repetido 6 veces. Los grupos se unen con `AND` (o `OR` si `match_mode = 'any'`). Filtros `AND o.type = ?`, `AND LOWER(o.project) = ?`, `AND o.scope = ?`, `AND o.org = ?`. Columna `0.0 AS rank`. `ORDER BY datetime(o.updated_at) DESC, o.id DESC LIMIT ?`.
    - Si no: **FTS**. Expresión = `sanitizeFtsCandidates(query)` si `match_mode = 'any'`, o `sanitizeFts(query)` en otro caso. Con `rawRank = bm25(observations_fts, 5.0, 1.0, 0.0, 0.0, 0.0, 3.0)`:
      ```sql
      SELECT <columnas>, <rawRank> AS rank

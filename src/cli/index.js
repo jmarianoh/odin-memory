@@ -7,6 +7,7 @@ import { cmdInstanceId, runCompatibility, runMigrateCopy } from './commands/admi
 import { cmdConflicts } from './commands/conflicts.js';
 import { cmdCloud } from './commands/cloud.js';
 import { cmdContext } from './commands/context.js';
+import { cmdLogs, cmdPs, cmdRestart, cmdRun, cmdStop } from './commands/daemon.js';
 import { cmdDelete } from './commands/delete.js';
 import { cmdDoctor } from './commands/doctor.js';
 import { cmdHook } from './commands/hook.js';
@@ -30,6 +31,11 @@ import { usageText } from './usage.js';
 /** Comandos que usan el almacén: reciben la configuración ya resuelta. */
 const STORE_COMMANDS = {
   serve: cmdServe,
+  run: cmdRun,
+  ps: cmdPs,
+  stop: cmdStop,
+  logs: cmdLogs,
+  restart: cmdRestart,
   conflicts: cmdConflicts,
   'instance-id': cmdInstanceId,
   mcp: cmdMcp,

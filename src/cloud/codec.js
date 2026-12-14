@@ -121,7 +121,7 @@ const SESSION_FIELDS = [
 ];
 const OBSERVATION_FIELDS = [
   ['superseded_by_sync_id', 'ptr', true], ['sync_id', 'string'], ['session_id', 'string'], ['type', 'string'], ['title', 'string'], ['content', 'string'],
-  ['tool_name', 'ptr', true], ['project', 'ptr', true], ['scope', 'string'], ['topic_key', 'ptr', true], ['revision_count', 'int', true],
+  ['tool_name', 'ptr', true], ['project', 'ptr', true], ['scope', 'string'], ['org', 'ptr', true], ['topic_key', 'ptr', true], ['revision_count', 'int', true],
   ['duplicate_count', 'int', true], ['last_seen_at', 'ptr', true], ['review_after', 'raw', true], ['created_at', 'string', true], ['updated_at', 'string', true],
   ['deleted', 'bool', true], ['deleted_at', 'ptr', true], ['hard_delete', 'bool', true],
 ];

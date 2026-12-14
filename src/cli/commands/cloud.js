@@ -4,6 +4,7 @@ import {
   ENV_CLOUD_SERVER, ENV_CLOUD_TOKEN, SOURCE, clearCloudConfig, effectiveToken, loadCloudConfig, resolveCloudRuntimeConfig, saveCloudConfig, validateServerUrl,
 } from '../../cloud/config.js';
 import { TARGET_KEY_CLOUD } from '../../cloud/constants.js';
+import { daemonVersionStatus, probeLocalDaemon } from '../../daemon/index.js';
 import { normalizeProject } from '../../project/canonical.js';
 import { VERSION } from '../../version/index.js';
 import { enrollProject, unenrollProject } from '../../store/enrollment.js';
@@ -16,7 +17,6 @@ import { cmdCloudUpgrade } from './cloud-upgrade.js';
 import { DEFAULT_PORT } from './serve.js';
 
 const SUBCOMMANDS = 'status, enroll, unenroll, config, serve, upgrade, repair, bootstrap, attest-prompt-source';
-const DAEMON_PROBE_TIMEOUT_MS = 1000;
 
 /** Termina con el código 1 tras escribir el uso en el error estándar (sin el prefijo `odin:`). */
 function usageError(cli, ...lines) {
@@ -247,19 +247,6 @@ function printSyncDiagnostic(cli, config, project) {
   }, () => undefined);
 }
 
-/** ¿Responde `/health` el servidor local? */
-export async function probeLocalDaemon(port, { fetch: fetchFn = globalThis.fetch, timeoutMs = DAEMON_PROBE_TIMEOUT_MS } = {}) {
-  try {
-    const response = await fetchFn(`http://127.0.0.1:${port}/health`, { signal: AbortSignal.timeout(timeoutMs) });
-    await response.arrayBuffer();
-    return response.status >= 200 && response.status < 300 ? { status: 'running', port } : { status: 'unreachable', port };
-  } catch (err) {
-    const code = err?.cause?.code ?? err?.code;
-    if (code === 'ECONNREFUSED') return { status: 'not_running', port, error: err };
-    return { status: 'unreachable', port, error: err };
-  }
-}
-
 async function printDaemonProbe(cli) {
   const raw = goTrim(cli.env.ODIN_PORT ?? '');
   const parsed = /^[+-]?\d+$/.test(raw) ? Number(raw) : 0;
@@ -267,9 +254,10 @@ async function printDaemonProbe(cli) {
   const result = await (cli.probeDaemon ?? probeLocalDaemon)(port);
   if (result.status === 'running') {
     println(cli, `Local daemon: running on port ${result.port}`);
+    cli.out(daemonVersionStatus(result.version, VERSION));
   } else if (result.status === 'not_running') {
     println(cli, `Local daemon: not running on port ${result.port}`);
-    println(cli, 'Hint: run `odin serve` to resume autosync');
+    println(cli, 'Hint: run `odin run -d` to start the daemon (or `odin serve` in the foreground)');
   } else if (result.error) {
     println(cli, `Local daemon: unreachable on port ${result.port} (probe error: ${result.error.message})`);
   } else {

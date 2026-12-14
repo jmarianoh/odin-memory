@@ -13,7 +13,7 @@ Códigos nuevos: `consolidate_need_two_sources` («consolidate needs at least tw
 - `stats(store)` y `statsProject(store, project)` → `{ total_sessions, total_observations, total_prompts, projects }`. Con proyecto (normalizado; vacío → `StoreError('project_required', 'project is required')`) se filtra con `WHERE LOWER(project) = ?` en `sessions` y `user_prompts`, y con `AND LOWER(project) = ?` en `observations`. Las observaciones cuentan solo las vivas. `projects` sale de `SELECT project FROM observations WHERE project IS NOT NULL AND deleted_at IS NULL [AND LOWER(project) = ?] GROUP BY project ORDER BY MAX(created_at) DESC`.
 - `projectExists(store, name)`: `true` si `name` (ya canónico) aparece, comparado con `LOWER(project)`, en alguna de: observaciones vivas, sesiones, prompts o `sync_enrolled_projects` (`UNION ALL … LIMIT 1`).
 - `listProjectNames(store)`: `SELECT DISTINCT project FROM observations WHERE project IS NOT NULL AND project != '' AND deleted_at IS NULL ORDER BY project`.
-- `listProjectsWithStats(store)` → `[{ name, observation_count, session_count, prompt_count, directories }]`: cuenta observaciones vivas por proyecto; sesiones con `GROUP BY project, directory` (suma de cuentas y directorios no vacíos únicos); prompts por proyecto. Ordena de más a menos observaciones; el orden entre empates no está definido. Se omiten proyectos nulos o vacíos.
+- `listProjectsWithStats(store, org = '')` → `[{ name, observation_count, session_count, prompt_count, directories }]`: cuenta observaciones vivas por proyecto; sesiones con `GROUP BY project, directory` (suma de cuentas y directorios no vacíos únicos); prompts por proyecto. Ordena de más a menos observaciones; el orden entre empates no está definido. Se omiten proyectos nulos o vacíos. Con `org` (coincidencia exacta) solo se cuentan las observaciones de esa organización y solo salen los proyectos con alguna; sesiones y prompts no tienen organización y se cuentan enteros.
 - `countObservationsForProject(store, name)`: observaciones vivas con `project = ?` exacto.
 
 ### Alias
@@ -54,7 +54,7 @@ Fusiona varias observaciones en una nueva. Constantes: `CONSOLIDATED_FROM_MARKER
 3. Sin `confirm`: devuelve `{ plan }` sin escribir (tras comprobar `expected_project`: distinto → `observation_project_mismatch`).
 4. Con `confirm`, en `writeTransaction`: reconstruye el plan; comprueba `expected_project`; si `plan.fingerprint !== fingerprint` lanza `consolidate_fingerprint_mismatch` con la propiedad `plan` (el plan nuevo); si coincide, ejecuta:
    - `INSERT INTO observations (sync_id, session_id, type, title, content, tool_name, project, scope, topic_key, normalized_hash, revision_count, duplicate_count, last_seen_at, updated_at) VALUES (newSyncId('obs'), …, 'mem_consolidate', …, hashNormalized(content), 1, 1, datetime('now'), datetime('now'))` y anota el superviviente en el diario.
-   - Para cada fuente, por `id` ascendente: `UPDATE observations SET deleted_at = datetime('now'), superseded_by_sync_id = <sync_id del superviviente>, updated_at = datetime('now') WHERE id = ? AND deleted_at IS NULL` y anota el borrado en el diario.
+   - Para cada fuente, por `id` ascendente: `UPDATE observations SET deleted_at = ?, superseded_by_sync_id = <sync_id del superviviente>, updated_at = ? WHERE id = ? AND deleted_at IS NULL` (la misma marca `now()` en ambas) y anota el borrado en el diario. El superviviente no hereda `org`.
    - Devuelve `{ plan, survivor }` con el superviviente leído de la base.
 
 ## Criterios de aceptación

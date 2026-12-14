@@ -18,7 +18,7 @@ node upstream/scripts/upstream-check.mjs --engram ../engram --to <tag|sha>
 Para cada módulo afectado del reporte:
 1. Leer el diff en engram: `git -C ../engram diff <desde>..<hasta> -- <ruta>`.
 2. Portar con la identidad de odin (`ODIN_*`, `odin-memory`, `.odin-memory/`, `odin.db`). Un identificador de engram nunca se copia tal cual.
-3. Si cambió el esquema SQLite: migración idempotente (`addColumnIfNotExists`) y nota en `cambios/<versión>.md`.
+3. Si cambió el esquema SQLite: migración idempotente (`addColumnIfNotExists`), nota en `cambios/<versión>.md` y huella del catálogo anterior en `src/store/migrate-copy.js` (sin ella, `migrate-copy` rechaza las bases existentes).
 4. Añadir o ajustar tests en `test/`.
 
 ## 3. Documentar (`implementacion/`)
@@ -35,7 +35,7 @@ npm test
 npm run check:implementacion
 npm run check:clean-room
 # Conformidad diferencial: ENGRAM_BIN (binario del destino) o ENGRAM_SRC (checkout, se compila con go build)
-ENGRAM_SRC=../engram node --test "upstream/conformance/*.conformance.test.mjs"
+ENGRAM_NO_UPDATE_CHECK=1 ENGRAM_SRC=../engram node --test "upstream/conformance/*.conformance.test.mjs"
 ```
 
 ## 5. Cerrar
@@ -56,7 +56,7 @@ node upstream/scripts/clean-room-rebuild-check.mjs --rebuild  # además monta fu
 
 El script copia **solo** `implementacion/` a un directorio vacío y verifica: ningún término prohibido, enlaces internos resueltos, manifiesto completo (módulos, documentos y tests existen; cada módulo se nombra en su documento), `fuentes/` con todos los tests y sin importar módulos no declarados, todas las variables `ODIN_*` y subcomandos del código documentados, dependencias coherentes con `03-entorno-dependencias.md` y `fuentes/` idéntico al repositorio. Con `--rebuild` reconstruye el árbol, hace `npm install` y ejecuta `check:clean-room`, `check:implementacion` y la suite completa.
 
-Resultado con la especificación 0.31.0: correcto (218 archivos, 200 módulos, 113 tests, 26 variables `ODIN_*`).
+Resultado con la especificación 0.34.0: correcto (228 archivos, 202 módulos, 118 tests, 28 variables `ODIN_*`).
 
 Lo que el script no puede validar es que un agente **sin acceso al repositorio** reconstruya el producto leyendo solo los documentos. Se hizo una muestra con un agente nuevo sobre dos módulos (más las comprobaciones del script); señaló una laguna: las firmas de `errors.js` y `text.js` estaban repartidas por varios capítulos, lo que se corrigió con `implementacion/10-store/12-errores-y-texto.md`. Una reconstrucción completa por un agente (el criterio de aceptación definitivo del plan) debe hacerse en el entorno cerrado con el Nexus real; las lagunas que aparezcan se corrigen en la documentación y se anotan en `upstream/CHANGELOG.md`.
 
@@ -64,4 +64,4 @@ Lo que el script no puede validar es que un agente **sin acceso al repositorio**
 
 - Los cambios de documentación, CI y las integraciones de otros agentes se ignoran (ver `port-map.json`).
 - Si un archivo aparece "sin mapear", decide en `port-map.json` si se porta o se excluye.
-- Una ruptura de formato (esquema, chunks, protocolo) requiere versión mayor de la especificación.
+- Una ruptura de formato (esquema, chunks, protocolo; no una columna o un campo opcional añadido) requiere versión mayor de la especificación.

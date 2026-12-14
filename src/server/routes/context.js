@@ -1,6 +1,7 @@
+import { SOURCE_PROCESS_OVERRIDE } from '../../project/detect.js';
 import { resolve as resolveProject } from '../../project/resolution.js';
 import {
-  exportData, exportProject, exportToJsonValue, formatCompactionContext, formatContext, importData, listProjectNames, listProjectsWithStats, parseExportData,
+  exportData, exportProject, exportToJsonValue, formatCompactionContext, formatContext, importData, inspectProject, listProjectNames, listProjectsWithStats, parseExportData,
   stats, statsProject,
 } from '../../store/index.js';
 import { toGoJson } from '../../store/backup.js';
@@ -64,7 +65,7 @@ export function compactionContextRoute(ctx) {
 export function listProjectsRoute(ctx) {
   let projects;
   try {
-    projects = listProjectsWithStats(ctx.store);
+    projects = listProjectsWithStats(ctx.store, goTrim(ctx.query.get('org') ?? ''));
   } catch (err) {
     throw new HttpError(500, err.message);
   }
@@ -112,8 +113,13 @@ export function currentProjectRoute(ctx) {
     if (err.code !== 'ambiguous_project') throw projectResolutionError(ctx, err.result ?? {}, err);
     res = err.result ?? {};
   }
+  // El proyecto fijado para el proceso no lee la configuración: su organización se consulta sin crear el vínculo del repositorio.
+  if (res.source === SOURCE_PROCESS_OVERRIDE) res = { ...res, org: inspectProject(ctx.store, cwd).org };
   sendJson(ctx.res, 200, currentProjectPayload(cwd, res));
 }
+
+// Mensajes que inyecta el entorno del agente: no los escribió la persona.
+const SYNTHETIC_PROMPTS = ['<task-notification>', '<agent-message', '<system-reminder>', '<ci-monitor-event>'];
 
 /** Clasifica la entrada de un anfitrión sin guardarla ni avisar de escrituras. */
 export async function promptCaptureDecisionRoute(ctx) {
@@ -128,7 +134,7 @@ export async function promptCaptureDecisionRoute(ctx) {
     throw new HttpError(400, 'source must be copilot, cwd must be nonblank, and content must be a string');
   }
   const content = goTrim(body.content);
-  if (content === '') {
+  if (content === '' || SYNTHETIC_PROMPTS.some((prefix) => content.startsWith(prefix))) {
     sendJson(ctx.res, 200, { decision: 'skip' });
     return;
   }

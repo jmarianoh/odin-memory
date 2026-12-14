@@ -26,7 +26,7 @@ CREATE VIRTUAL TABLE observations_fts USING fts5(
   type,
   project,
   topic_key,
-  tokenize='trigram',
+  tokenize='trigram remove_diacritics 1',
   content='observations',
   content_rowid='id'
 );
@@ -36,7 +36,7 @@ export const PROMPTS_FTS_DEFINITION = `
 CREATE VIRTUAL TABLE prompts_fts USING fts5(
   content,
   project,
-  tokenize='trigram',
+  tokenize='trigram remove_diacritics 1',
   content='user_prompts',
   content_rowid='id'
 );
@@ -136,7 +136,7 @@ CREATE TABLE IF NOT EXISTS observations (
   pinned     BOOLEAN NOT NULL DEFAULT 0,
   created_at TEXT    NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT    NOT NULL DEFAULT (datetime('now')),
-  deleted_at TEXT, review_after TEXT, superseded_by_sync_id TEXT, expires_at TEXT, embedding BLOB, embedding_model TEXT, embedding_created_at TEXT,
+  deleted_at TEXT, review_after TEXT, superseded_by_sync_id TEXT, expires_at TEXT, embedding BLOB, embedding_model TEXT, embedding_created_at TEXT, org TEXT,
   FOREIGN KEY (session_id) REFERENCES sessions(id)
 );
 
@@ -270,6 +270,16 @@ CREATE TABLE IF NOT EXISTS sync_chunks (
   PRIMARY KEY (target_key, chunk_id)
 );
 
+CREATE TABLE IF NOT EXISTS sync_chunk_delete_evidence (
+  target_key       TEXT NOT NULL,
+  scope            TEXT NOT NULL,
+  manifest_version INTEGER NOT NULL,
+  chunk_id         TEXT NOT NULL,
+  deleted_ids      TEXT NOT NULL,
+  PRIMARY KEY (target_key, scope, manifest_version, chunk_id),
+  FOREIGN KEY (target_key, chunk_id) REFERENCES sync_chunks(target_key, chunk_id) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS sync_enrolled_projects (
   project     TEXT PRIMARY KEY,
   enrolled_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -328,6 +338,7 @@ CREATE TABLE IF NOT EXISTS cloud_upgrade_state (
 );
 
 CREATE INDEX IF NOT EXISTS idx_sessions_project ON sessions(project);
+CREATE INDEX IF NOT EXISTS idx_sessions_project_lower ON sessions(LOWER(project));
 CREATE INDEX IF NOT EXISTS idx_obs_session  ON observations(session_id);
 CREATE INDEX IF NOT EXISTS idx_obs_type     ON observations(type);
 CREATE INDEX IF NOT EXISTS idx_obs_project  ON observations(project);
@@ -342,6 +353,7 @@ CREATE INDEX IF NOT EXISTS idx_obs_save_op_created
   ON observation_save_operations(created_at);
 CREATE INDEX IF NOT EXISTS idx_prompts_session ON user_prompts(session_id);
 CREATE INDEX IF NOT EXISTS idx_prompts_project ON user_prompts(project);
+CREATE INDEX IF NOT EXISTS idx_prompts_project_lower ON user_prompts(LOWER(project));
 CREATE INDEX IF NOT EXISTS idx_prompts_created ON user_prompts(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_prompts_sync_id ON user_prompts(sync_id);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_prompts_source_inbox ON user_prompts(session_id, source_inbox_id) WHERE source_inbox_id IS NOT NULL;
@@ -365,4 +377,9 @@ CREATE INDEX IF NOT EXISTS idx_sad_scope_status_seen
 CREATE INDEX IF NOT EXISTS idx_sad_status_seen
   ON sync_apply_deferred(apply_status, first_seen_at);
 CREATE INDEX IF NOT EXISTS idx_cloud_upgrade_state_stage ON cloud_upgrade_state(stage);
+`;
+
+/** Índices sobre columnas de `COLUMN_MIGRATIONS`: una base anterior no las tiene hasta que se añaden. */
+export const MIGRATED_COLUMN_INDEXES = `
+CREATE INDEX IF NOT EXISTS idx_obs_org ON observations(org);
 `;

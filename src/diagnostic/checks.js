@@ -201,6 +201,8 @@ function syncMutationRequiredFields(scope) {
   const code = CHECK.syncMutationRequiredFields;
   const sourceObservations = listDiagnosticObservationRequiredFields(scope.store, scope.project);
   const mutations = listPendingProjectMutations(scope.store, scope.project);
+  const usesCloud = listEnrolledProjects(scope.store).length > 0;
+  const invalidProjects = new Set();
   const blocking = [];
   const terminal = [];
   for (const observation of sourceObservations) {
@@ -253,7 +255,16 @@ function syncMutationRequiredFields(scope) {
       }
       continue;
     }
-    const validation = validateSyncMutationPayload(mutation.entity, mutation.op, mutation.payload, mutation.entity_key);
+    let validation = validateSyncMutationPayload(mutation.entity, mutation.op, mutation.payload, mutation.entity_key);
+    // Sin nube, una fila global (sin proyecto) es legítima; con nube, el envío la rechaza.
+    if (usesCloud && (mutation.project === '' || goTrim(mutation.project) !== mutation.project)) {
+      invalidProjects.add(mutation.project);
+      if (!validation.reason_code) {
+        validation = {
+          reason_code: 'sync_mutation_project_invalid', message: 'Pending cloud mutation has an empty or padded project column.', missing_fields: ['mutation.project'],
+        };
+      }
+    }
     if (!validation.reason_code) continue;
     blocking.push(finding(code, {
       severity: SEVERITY.blocking,
@@ -263,7 +274,8 @@ function syncMutationRequiredFields(scope) {
       evidence: mapEvidence({
         seq: mutation.seq, target_key: mutation.target_key, project: mutation.project, entity: mutation.entity, op: mutation.op, entity_key: mutation.entity_key, missing_fields: validation.missing_fields ?? null,
       }),
-      safe_next_step: syncMutationRequiredFieldsRepairHint(scope.project),
+      // Un proyecto mal escrito solo se alcanza con la reparación sin acotar.
+      safe_next_step: syncMutationRequiredFieldsRepairHint(invalidProjects.has(mutation.project) ? '' : scope.project),
       requires_confirmation: true,
     }));
   }
@@ -271,9 +283,10 @@ function syncMutationRequiredFields(scope) {
   const rollUp = () => [...blocking, ...terminal];
 
   // Un atraso de proyectos no inscritos solo es un fallo si este equipo usa la nube.
-  if (listEnrolledProjects(scope.store).length === 0) return resultFromFindings(code, evidence, rollUp());
+  if (!usesCloud) return resultFromFindings(code, evidence, rollUp());
   const scoped = normalizeProjectName(scope.project);
   for (const entry of countPendingNonEnrolledSyncMutations(scope.store, DEFAULT_SYNC_TARGET_KEY)) {
+    if (invalidProjects.has(entry.project)) continue; // ya informado como proyecto inválido
     const project = normalizeProjectName(entry.project);
     if (scoped !== '' && project !== scoped) continue;
     blocking.push(finding(code, {

@@ -2,7 +2,8 @@ import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { statSync } from 'node:fs';
 import { join } from 'node:path';
-import { probeLocalDaemon } from '../../../src/cli/commands/cloud.js';
+import { daemonVersionStatus, probeLocalDaemon } from '../../../src/daemon/index.js';
+import { VERSION } from '../../../src/version/index.js';
 import { markSyncFailure } from '../../../src/store/sync-state.js';
 import { cliWorld } from '../cli/helpers.js';
 import { startPostgres } from './pg-helper.js';
@@ -71,7 +72,7 @@ test('cloud enroll y unenroll normalizan el proyecto y son idempotentes', async 
 
 test('cloud status resume la configuración, el token, la inscripción y el diagnóstico', async (t) => {
   const w = cliWorld(t);
-  const probe = (result) => ({ overrides: { probeDaemon: async (port) => ({ port, ...result }) } });
+  const probe = (result) => ({ overrides: { probeDaemon: async (port) => ({ port, version: VERSION, ...result }) } });
   const status = (args = [], env = {}, result = { status: 'running' }) => w.odin(['cloud', 'status', ...args], { env, ...probe(result) });
 
   const unconfigured = await status();
@@ -87,6 +88,7 @@ Sync readiness: ready to attempt explicit --project sync (project must be enroll
 Hint: if the remote server enforces bearer auth, set ODIN_CLOUD_TOKEN
 Project enrollment: not checked (use --project <name>)
 Local daemon: running on port 7438
+Versions: server ${VERSION}; installed CLI ${VERSION}
 `);
 
   const withToken = await status(['--project', 'MiRepo'], { ODIN_CLOUD_TOKEN: 'tok', ODIN_CLOUD_SERVER: 'https://env.example', ODIN_CLOUD_INSECURE_NO_AUTH: '' }, { status: 'not_running' });
@@ -98,7 +100,7 @@ Auth status: ready (token provided via ODIN_CLOUD_TOKEN)
 Sync readiness: ready for explicit --project sync (project must be enrolled)
 Project enrollment: unavailable (${w.dataDir} has not been initialized)
 Local daemon: not running on port 7438
-Hint: run \`odin serve\` to resume autosync
+Hint: run \`odin run -d\` to start the daemon (or \`odin serve\` in the foreground)
 `);
 
   await w.odin(['cloud', 'enroll', 'mirepo']);
@@ -133,14 +135,27 @@ test('cloud status rechaza argumentos y configuraciones inválidas', async (t) =
 });
 
 test('la sonda del servidor local distingue ausente, activo y no disponible', async () => {
-  const reply = (status) => async () => new Response('', { status });
-  assert.deepEqual(await probeLocalDaemon(7438, { fetch: reply(200) }), { status: 'running', port: 7438 });
-  assert.deepEqual(await probeLocalDaemon(7438, { fetch: reply(503) }), { status: 'unreachable', port: 7438 });
+  const none = { port: 7438, token: '', version: '', service: '' };
+  const reply = (status, body = '') => async (url, init) => {
+    assert.equal(init.redirect, 'manual', 'una redirección no sustituye la identidad del puerto');
+    return new Response(body, { status });
+  };
+  assert.deepEqual(await probeLocalDaemon(7438, { fetch: reply(200) }), { ...none, status: 'running' });
+  assert.deepEqual(await probeLocalDaemon(7438, { fetch: reply(503) }), { ...none, status: 'unreachable' });
+  assert.deepEqual(await probeLocalDaemon(7438, { fetch: reply(302) }), { ...none, status: 'unreachable' });
+  assert.deepEqual(await probeLocalDaemon(7438, { fetch: reply(200, '{"service":"odin-memory","version":"1.2.3","daemon_token":"t"}') }), { status: 'running', port: 7438, token: 't', version: '1.2.3', service: 'odin-memory' });
+  assert.deepEqual(await probeLocalDaemon(7438, { fetch: reply(200, '{"service":"otro","version":"1.2.3"}') }), { ...none, status: 'running' }, 'la versión de otro servicio no cuenta');
   const refused = await probeLocalDaemon(1, { fetch: async () => { throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } }); } });
   assert.equal(refused.status, 'not_running');
   const timeout = await probeLocalDaemon(1, { fetch: async () => { throw new Error('timed out'); } });
   assert.equal(timeout.status, 'unreachable');
   assert.equal(timeout.error.message, 'timed out');
+});
+
+test('la versión del servidor se compara con la de la CLI', () => {
+  assert.equal(daemonVersionStatus('v1.2.3+abc', '1.2.3'), 'Versions: server 1.2.3; installed CLI 1.2.3\n');
+  assert.match(daemonVersionStatus('1.2.3', '1.3.0'), /^Versions: server 1\.2\.3; installed CLI 1\.3\.0\nRestart pending: server and installed CLI versions differ\./);
+  assert.equal(daemonVersionStatus('', 'dev'), 'Versions: server unknown; installed CLI unknown\nVersion comparison unavailable.\n');
 });
 
 // ─── cloud serve ─────────────────────────────────────────────────────────────

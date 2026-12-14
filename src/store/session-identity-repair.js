@@ -122,13 +122,13 @@ function inspect(db, source, replacement) {
   const evidence = [source, replacement, project, sessionRow.mode, sessionRow.directory, sessionRow.started_at, sessionRow.ended_at, sessionRow.summary, sessionRow.lease, sessionRow.creation];
   const observations = [];
   for (const o of db.all(
-    `SELECT id, ifnull(sync_id,'') AS sync_id, session_id, type, title, content, tool_name, project, scope, topic_key, normalized_hash, revision_count, duplicate_count, last_seen_at, pinned,
+    `SELECT id, ifnull(sync_id,'') AS sync_id, session_id, type, title, content, tool_name, project, scope, org, topic_key, normalized_hash, revision_count, duplicate_count, last_seen_at, pinned,
             created_at, updated_at, deleted_at FROM observations WHERE session_id=? ORDER BY id`, source,
   )) {
     evidence.push(Object.values(o));
     if (o.deleted_at != null || o.sync_id === '' || (o.project ?? '') !== project || o.session_id !== source) throw fail(`unsafe observation source ${o.id}`);
     const payload = omitNull({
-      sync_id: o.sync_id, session_id: replacement, type: o.type, title: o.title, content: o.content, tool_name: o.tool_name, project, scope: o.scope, topic_key: o.topic_key,
+      sync_id: o.sync_id, session_id: replacement, type: o.type, title: o.title, content: o.content, tool_name: o.tool_name, project, scope: o.scope, org: o.org, topic_key: o.topic_key,
       last_seen_at: o.last_seen_at, created_at: o.created_at, updated_at: o.updated_at,
     });
     payload.revision_count = Number(o.revision_count);

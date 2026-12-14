@@ -232,6 +232,7 @@ export async function cmdSync(cli, config) {
       println(cli, `  Prompts:      ${result.prompts_imported}`);
       if (result.chunks_skipped > 0) println(cli, `  Skipped:      ${result.chunks_skipped} (already imported)`);
       printImportRelationCounts(cli, result);
+      for (const warning of result.skipped_relations ?? []) println(cli, `  WARNING skipped ${warning}`);
       return undefined;
     }
 

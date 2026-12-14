@@ -6,6 +6,7 @@ import { SYNC_ENTITY, SYNC_OP_DELETE, SYNC_OP_UPSERT } from './journal.js';
 import { recordDeleteTombstone, SELECT_COLUMNS } from './observations.js';
 import { recordPromptTombstone } from './prompts.js';
 import { validateSessionId } from './sessions.js';
+import { recordChunkDeleteEvidence } from './sync-chunks.js';
 import { SYNC_LIFECYCLE, normalizeSyncTargetKey } from './sync-state.js';
 import { SQL_WHITESPACE_TRIM_SET, goTrim, hashNormalized, normalizeScope, nullableString } from './text.js';
 import { now } from '../timeutil/index.js';
@@ -142,6 +143,18 @@ function localUpsertBlockedByTombstone(db, entity, entityKey, generation) {
   return incoming !== '' && deletedAt !== '' && incoming <= deletedAt;
 }
 
+/**
+ * Una copia local solo recupera una observación con borrado suave si demuestra ser posterior al borrado.
+ * La nube ordena por secuencia y no usa esta regla.
+ */
+function localObservationRestoreBlocked(db, syncId, generation) {
+  const deletedAt = db.get('SELECT deleted_at FROM observations WHERE sync_id = ? ORDER BY id DESC LIMIT 1', syncId)?.deleted_at;
+  if (deletedAt == null) return false;
+  const incoming = normalizeComparableTimestamp(generation);
+  const deletion = normalizeComparableTimestamp(deletedAt);
+  return incoming === '' || deletion === '' || incoming <= deletion;
+}
+
 // ─── Observaciones ───────────────────────────────────────────────────────────
 
 function requireParentSession(db, sessionId) {
@@ -200,10 +213,10 @@ function applyObservationUpsert(db, p) {
       )));
     }
     db.run(
-      `INSERT INTO observations (sync_id, session_id, type, title, content, tool_name, project, scope, topic_key, normalized_hash, revision_count, duplicate_count, last_seen_at, review_after, created_at, updated_at, deleted_at)
-       VALUES (?, ?, ?, ?, ?, ?, CAST(? AS TEXT), ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
+      `INSERT INTO observations (sync_id, session_id, type, title, content, tool_name, project, scope, org, topic_key, normalized_hash, revision_count, duplicate_count, last_seen_at, review_after, created_at, updated_at, deleted_at)
+       VALUES (?, ?, ?, ?, ?, ?, CAST(? AS TEXT), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
       p.sync_id, p.session_id, text(p.type), text(p.title), text(p.content), optional(p.tool_name), optional(p.project), normalizeScope(p.scope),
-      optional(p.topic_key), hashNormalized(text(p.content)), revisionCount, duplicateCount, optional(p.last_seen_at), reviewAfter, createdAt, updatedAt,
+      optional(p.org), optional(p.topic_key), hashNormalized(text(p.content)), revisionCount, duplicateCount, optional(p.last_seen_at), reviewAfter, createdAt, updatedAt,
     );
     preserveObservationProvenance(db, p.sync_id, optional(p.superseded_by_sync_id));
     clearDeleteTombstoneForUpsert(db, SYNC_ENTITY.observation, p.sync_id);
@@ -213,15 +226,16 @@ function applyObservationUpsert(db, p) {
   if (!(p.revision_count > 0)) revisionCount = Math.max(existing.revision_count, 1);
   if (!(p.duplicate_count > 0)) duplicateCount = Math.max(existing.duplicate_count, 1);
   const lastSeenAt = p.last_seen_at === undefined || p.last_seen_at === null ? existing.last_seen_at : p.last_seen_at;
+  // Una carga anterior al campo `org` (ausente o nulo) conserva el valor local; una cadena vacía lo borra.
   if (!hasReviewAfter) reviewAfter = existing.review_after;
   if (goTrim(text(p.created_at)) === '') createdAt = existing.created_at;
   if (goTrim(text(p.updated_at)) === '') updatedAt = existing.updated_at;
 
   db.run(
     `UPDATE observations
-     SET session_id = ?, type = ?, title = ?, content = ?, tool_name = ?, project = CAST(? AS TEXT), scope = ?, topic_key = ?, normalized_hash = ?, revision_count = ?, duplicate_count = ?, last_seen_at = ?, review_after = ?, created_at = ?, updated_at = ?, deleted_at = NULL
+     SET session_id = ?, type = ?, title = ?, content = ?, tool_name = ?, project = CAST(? AS TEXT), scope = ?, org = ?, topic_key = ?, normalized_hash = ?, revision_count = ?, duplicate_count = ?, last_seen_at = ?, review_after = ?, created_at = ?, updated_at = ?, deleted_at = NULL
      WHERE id = ?`,
-    p.session_id, text(p.type), text(p.title), text(p.content), optional(p.tool_name), optional(p.project), normalizeScope(p.scope), optional(p.topic_key),
+    p.session_id, text(p.type), text(p.title), text(p.content), optional(p.tool_name), optional(p.project), normalizeScope(p.scope), p.org ?? existing.org, optional(p.topic_key),
     hashNormalized(text(p.content)), revisionCount, duplicateCount, lastSeenAt ?? null, reviewAfter, createdAt, updatedAt, existing.id,
   );
   preserveObservationProvenance(db, p.sync_id, optional(p.superseded_by_sync_id));
@@ -572,6 +586,7 @@ export function applyPulledMutation(db, mutation, { later = [], targetKey = '', 
       }
       const generation = goTrim(text(payload.updated_at)) === '' ? text(payload.created_at) : payload.updated_at;
       if (cloud ? cloudUpsertBlockedByTombstone(db, targetKey, SYNC_ENTITY.observation, payload.sync_id, mutation.seq ?? 0) : localUpsertBlockedByTombstone(db, SYNC_ENTITY.observation, payload.sync_id, generation)) return undefined;
+      if (!cloud && localObservationRestoreBlocked(db, payload.sync_id, generation)) return undefined;
       return applyObservationUpsert(db, payload);
     }
     case SYNC_ENTITY.prompt: {
@@ -773,8 +788,9 @@ export function applyTolerant(store, db, syncTarget, mutation, { later = [], clo
  * @param {string} targetKey `local` para Git
  * @param {string} chunkId
  * @param {object[]} mutations en el orden de aplicación
+ * @param {Parameters<typeof recordChunkDeleteEvidence>[3]} [evidence] borrados del chunk, que se guardan en la misma transacción
  */
-export function applyPulledChunk(store, targetKey, chunkId, mutations) {
+export function applyPulledChunk(store, targetKey, chunkId, mutations, evidence) {
   const syncTarget = normalizeSyncTargetKey(targetKey);
   const chunkTarget = syncTarget;
   const id = goTrim(chunkId ?? '');
@@ -793,6 +809,7 @@ export function applyPulledChunk(store, targetKey, chunkId, mutations) {
       }
     }
     db.run('INSERT OR IGNORE INTO sync_chunks (target_key, chunk_id) VALUES (?, ?)', chunkTarget, id);
+    if (evidence) recordChunkDeleteEvidence(db, chunkTarget, id, evidence);
     db.run(
       `UPDATE sync_state
        SET last_pulled_seq = ?, lifecycle = ?, consecutive_failures = 0, backoff_until = NULL, reason_code = NULL, reason_message = NULL, last_error = NULL, updated_at = datetime('now')

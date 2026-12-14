@@ -193,6 +193,16 @@ function evaluateMutation(db, mutation) {
       const local = db.get("SELECT ifnull(directory, '') AS directory FROM sessions WHERE id = ?", body.id);
       if (goTrim(local?.directory ?? '') !== directory) return blocked('session payload directory conflicts with local session directory');
     }
+    if (op === 'upsert' && !('ownership_mode' in body)) {
+      const local = db.get("SELECT ifnull(ownership_mode, '') AS mode, ifnull(project, '') AS project FROM sessions WHERE id = ?", body.id);
+      if (local?.mode === 'project_owned') {
+        if (normalizeProject(local.project).normalized !== ownerProject || (text(body.project) !== '' && text(body.project) !== ownerProject)) {
+          return blocked('session payload project conflicts with local session project');
+        }
+        body.ownership_mode = local.mode;
+        changed = true;
+      }
+    }
     if (op === 'upsert' && body.ownership_mode === 'project_owned' && 'directory' in body && typeof body.directory !== 'string') return blocked('pulled session directory is invalid: directory must be a string');
     if (op === 'upsert' && directory === '' && body.ownership_mode !== 'project_owned') {
       const local = db.get("SELECT ifnull(directory, '') AS directory FROM sessions WHERE id = ?", body.id);

@@ -14,7 +14,7 @@ import {
   resolveProjectAlias, setProjectAlias,
 } from '../../store/projects.js';
 import { goTrim } from '../../store/text.js';
-import { exit, fatal, padLeft, padRight, parseInt64, println, scanLeadingInt, withStore } from '../runtime.js';
+import { exit, fatal, orgValue, padLeft, padRight, parseInt64, println, scanLeadingInt, withStore } from '../runtime.js';
 
 const ALIAS_USAGE =
   'usage: odin projects alias set (--key <key>|--cwd <directory>) --project <project>\n       odin projects alias list\n       odin projects alias remove (--key <key>|--cwd <directory>)\n       odin projects alias resolve [--designation <name>] [--cwd <directory>]\n';
@@ -150,10 +150,13 @@ function cmdProjectsRescueOwnership(cli, config) {
 // ─── list ────────────────────────────────────────────────────────────────────
 
 function cmdProjectsList(cli, config) {
+  const args = cli.args.slice(2);
+  let org = '';
+  for (let i = 0; i < args.length; i++) if (args[i] === '--org') org = orgValue(cli, args, i++);
   withStore(cli, config, (store) => {
     let projects;
     try {
-      projects = listProjectsWithStats(store);
+      projects = listProjectsWithStats(store, org);
     } catch (err) {
       return fatal(cli, err);
     }
@@ -161,7 +164,7 @@ function cmdProjectsList(cli, config) {
       println(cli, 'No projects found.');
       return;
     }
-    println(cli, `Projects (${projects.length}):`);
+    println(cli, org === '' ? `Projects (${projects.length}):` : `Projects (${projects.length}) — org: ${org}`);
     for (const p of projects) {
       const sessionWord = p.session_count === 1 ? 'session' : 'sessions';
       const promptWord = p.prompt_count === 1 ? 'prompt' : 'prompts';

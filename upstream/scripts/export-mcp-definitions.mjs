@@ -21,6 +21,7 @@ const RENAMES = [
   ['engram projects list', 'odin projects list'],
   ['Run Engram Doctor', 'Run Odin Doctor'],
   ['"claude-haiku-4-5"', '"gpt-4.1"'],
+  ['.engram/config.json', '.odin-memory/config.json'],
   [/Engram/g, 'odin-memory'],
 ];
 const rename = (value) => {

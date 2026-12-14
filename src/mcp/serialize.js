@@ -30,7 +30,7 @@ export const relationsJson = (rels) => ({
 
 /**
  * Observación tal como la ven los clientes: sin las columnas internas y sin los
- * campos nulos (`tool_name`, `project`, `topic_key`, `last_seen_at`, `review_after`,
+ * campos nulos (`tool_name`, `project`, `org`, `topic_key`, `last_seen_at`, `review_after`,
  * `superseded_by_sync_id`, `deleted_at`). El estado fijado no se incluye.
  */
 export function observationJson(obs) {
@@ -38,7 +38,7 @@ export function observationJson(obs) {
     id: obs.id, sync_id: obs.sync_id, session_id: obs.session_id, type: obs.type, title: obs.title, content: obs.content,
     scope: obs.scope, revision_count: obs.revision_count, duplicate_count: obs.duplicate_count, created_at: obs.created_at, updated_at: obs.updated_at,
   };
-  for (const key of ['tool_name', 'project', 'topic_key', 'last_seen_at', 'review_after', 'superseded_by_sync_id', 'deleted_at']) {
+  for (const key of ['tool_name', 'project', 'org', 'topic_key', 'last_seen_at', 'review_after', 'superseded_by_sync_id', 'deleted_at']) {
     if (obs[key] !== null && obs[key] !== undefined) out[key] = obs[key];
   }
   return out;

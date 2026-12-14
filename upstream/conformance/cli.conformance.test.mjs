@@ -543,3 +543,40 @@ test('instance-id, compatibility y migrate-copy', { skip }, async () => {
   });
   assert.equal(copied[0], copied[1]);
 });
+
+test('organización, límites de consulta y diacríticos', { skip }, () => {
+  const w = newWorld('org');
+  // Títulos de longitud distinta: con la misma puntuación, el orden lo decide un identificador aleatorio.
+  w.same(['save', 'Nota de Acme', 'contenido de la organización', '--org', 'acme']);
+  w.same(['save', 'Nota de la otra empresa', 'contenido de la organización', '--org', 'otra']);
+  w.same(['save', 'Nota guardada sin ninguna organización asignada', 'contenido de la organización']);
+  for (const args of [
+    ['search', 'organizacion'], ['search', 'organización'], ['search', 'organizacion', '--org', 'acme'], ['search', 'organizacion', '--org', 'nadie'],
+    ['search', 'organizacion', '--org'], ['search', 'organizacion', '--org', '--all'], ['save', 'a', 'b', '--org'],
+    ['projects', 'list'], ['projects', 'list', '--org', 'acme'], ['projects', 'list', '--org', 'nadie'], ['projects', 'list', '--org'],
+    ['search', 'a'.repeat(65_537)], ['search', Array.from({ length: 769 }, () => 'ab').join(' ')], ['search', Array.from({ length: 768 }, () => 'ab').join(' ')],
+  ]) w.same(args);
+  w.same(['save', 'Con espacio', 'contenido', '--project', 'mi app']);
+  w.same(['projects', 'merge', '--from', 'mi app', '--to', 'mi-app', '--apply']);
+  w.same(['projects', 'merge', '--from', 'otra cosa', '--to', 'mi-app', '--apply']);
+});
+
+test('servidor en segundo plano: argumentos y estados sin servidor', { skip }, () => {
+  const w = newWorld('fondo');
+  const env = { ENGRAM_PORT: '59321' };
+  // La referencia crea el directorio de datos en cada orden; odin solo al arrancar el servidor.
+  mkdirSync(w.refDir);
+  mkdirSync(w.odinDir);
+  for (const args of [
+    ['ps'], ['ps', 'x'], ['stop'], ['stop', 'x'], ['logs'], ['logs', 'x'], ['run', 'x'], ['run', '-p'], ['run', '-p', '0'], ['run', '-p=65536'], ['restart', 'x'], ['restart', '-p', 'x'],
+  ]) w.same(args, { env });
+  for (const args of [['run', '-d'], ['run', '-p', '9000'], ['restart']]) w.same(args, { env: { ENGRAM_SOCKET: '/tmp/x' } });
+  for (const record of ['{"pid":4000000,"port":59321,"token":"x"}', '{"pid":1,"port":59321,"token":"x"}', '{"pid":1,"port":59321}', 'roto']) {
+    for (const args of [['ps'], ['stop']]) {
+      writeFileSync(join(w.refDir, 'serve.pid'), record);
+      writeFileSync(join(w.odinDir, 'serve.pid'), record);
+      w.same(args, { env });
+      assert.equal(existsSync(join(w.odinDir, 'serve.pid')), existsSync(join(w.refDir, 'serve.pid')), `${args} ${record}`);
+    }
+  }
+});

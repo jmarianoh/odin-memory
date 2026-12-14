@@ -4,7 +4,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { Store, addObservation, createSession, getObservation, migrateCopy } from '../../../src/store/index.js';
+import { Store, addObservation, createSession, getObservation, migrateCopy, searchObservations } from '../../../src/store/index.js';
 
 function world(t) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'odin-copy-')));
@@ -129,4 +129,26 @@ test('un alias físico del origen se rechaza aunque los nombres difieran (sistem
   const alias = join(w.root, 'ORIGEN');
   if (!existsSync(alias)) return t.skip('el sistema de archivos distingue mayúsculas');
   assert.throws(() => migrateCopy(w.source, join(alias, 'dentro'), true), { message: 'source and output must be disjoint directories' });
+});
+
+test('admite y migra una base con el catálogo de 0.31.0', (t) => {
+  const w = world(t);
+  const path = join(w.source, 'odin.db');
+  rmSync(path);
+  const old = new DatabaseSync(path);
+  old.exec(readFileSync(new URL('../../contract/fixtures/schema-0.31.0.sql', import.meta.url), 'utf8'));
+  old.exec("INSERT INTO sessions (id, project, directory) VALUES ('s1', 'demo', '/tmp/x'); INSERT INTO observations (session_id, type, title, content, project) VALUES ('s1', 'manual', 'Sesión', 'antes de migrar', 'demo')");
+  const found = () => old.prepare('SELECT count(*) AS n FROM observations_fts WHERE observations_fts MATCH ?').get('"sesion"').n;
+  assert.equal(found(), 0, 'el índice anterior distingue tildes');
+  old.close();
+
+  assert.equal(migrateCopy(w.source, w.output, true).migration_completed, true);
+  const copied = Store.open({ dataDir: w.output, log: () => {} });
+  try {
+    assert.deepEqual(searchObservations(copied, 'sesion').map((r) => [r.title, r.org]), [['Sesión', null]]);
+  } finally {
+    copied.close();
+  }
+  // La copia migrada lleva `org` al final de la tabla y sigue siendo admisible.
+  assert.equal(migrateCopy(w.output, join(w.root, 'segunda'), true).migration_completed, true);
 });

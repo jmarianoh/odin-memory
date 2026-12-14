@@ -785,3 +785,26 @@ test('doctor y vínculo del llamador por HTTP', { skip }, async () => {
     w.close();
   }
 });
+
+test('organización y límites de consulta por HTTP', { skip }, async () => {
+  const w = await newWorld('org');
+  try {
+    await seed(w);
+    await w.same('POST', '/observations', { session_id: 's1', type: 'manual', title: 'Con org', content: 'Redis en la organización', project: 'demo', org: 'acme' });
+    await w.same('POST', '/observations', { session_id: 's1', type: 'manual', title: 'Org errónea', content: 'x', project: 'demo', org: 3 });
+    for (const path of [
+      '/search?q=Redis&project=demo&org=acme', '/search?q=Redis&project=demo&org=%20acme%20&response_format=compact', '/search?q=Redis&project=demo&org=nadie',
+      '/search?q=organizacion&project=demo', '/projects', '/projects?org=acme', '/projects?org=nadie', '/observations/recent?project=demo', '/export?project=demo',
+    ]) await w.same('GET', path);
+    for (const q of ['a'.repeat(15_000), Array.from({ length: 769 }, () => 'ab').join('+')]) {
+      await w.same('GET', `/search?project=demo&q=${q}`);
+      await w.same('GET', `/search?project=demo&response_format=compact&q=${q}`);
+      await w.same('GET', `/prompts/search?project=demo&q=${q}`);
+    }
+    for (const content of ['<system-reminder>x', '<ci-monitor-event>x', '<task-notification>x', '<agent-message a>', 'hola']) {
+      await w.same('POST', '/prompts/capture-decision', (side) => ({ source: side === 'ref' ? 'claude-code' : 'copilot', cwd: w.repo, content }));
+    }
+  } finally {
+    w.close();
+  }
+});

@@ -51,6 +51,12 @@
     },
     {
       "type": "index",
+      "name": "idx_obs_org",
+      "tbl_name": "observations",
+      "sql": "CREATE INDEX idx_obs_org ON observations(org)"
+    },
+    {
+      "type": "index",
       "name": "idx_obs_project",
       "tbl_name": "observations",
       "sql": "CREATE INDEX idx_obs_project  ON observations(project)"
@@ -123,6 +129,12 @@
     },
     {
       "type": "index",
+      "name": "idx_prompts_project_lower",
+      "tbl_name": "user_prompts",
+      "sql": "CREATE INDEX idx_prompts_project_lower ON user_prompts(LOWER(project))"
+    },
+    {
+      "type": "index",
       "name": "idx_prompts_session",
       "tbl_name": "user_prompts",
       "sql": "CREATE INDEX idx_prompts_session ON user_prompts(session_id)"
@@ -162,6 +174,12 @@
       "name": "idx_sessions_project",
       "tbl_name": "sessions",
       "sql": "CREATE INDEX idx_sessions_project ON sessions(project)"
+    },
+    {
+      "type": "index",
+      "name": "idx_sessions_project_lower",
+      "tbl_name": "sessions",
+      "sql": "CREATE INDEX idx_sessions_project_lower ON sessions(LOWER(project))"
     },
     {
       "type": "index",
@@ -233,13 +251,13 @@
       "type": "table",
       "name": "observations",
       "tbl_name": "observations",
-      "sql": "CREATE TABLE observations (\n\t\t\t\tid         INTEGER PRIMARY KEY AUTOINCREMENT,\n\t\t\t\tsync_id    TEXT,\n\t\t\t\tsession_id TEXT    NOT NULL,\n\t\t\ttype       TEXT    NOT NULL,\n\t\t\ttitle      TEXT    NOT NULL,\n\t\t\tcontent    TEXT    NOT NULL,\n\t\t\ttool_name  TEXT,\n\t\t\tproject    TEXT,\n\t\t\tscope      TEXT    NOT NULL DEFAULT 'project',\n\t\t\ttopic_key  TEXT,\n\t\t\tnormalized_hash TEXT,\n\t\t\trevision_count INTEGER NOT NULL DEFAULT 1,\n\t\t\tduplicate_count INTEGER NOT NULL DEFAULT 1,\n\t\t\tlast_seen_at TEXT,\n\t\t\tpinned     BOOLEAN NOT NULL DEFAULT 0,\n\t\t\tcreated_at TEXT    NOT NULL DEFAULT (datetime('now')),\n\t\t\tupdated_at TEXT    NOT NULL DEFAULT (datetime('now')),\n\t\t\tdeleted_at TEXT, review_after TEXT, superseded_by_sync_id TEXT, expires_at TEXT, embedding BLOB, embedding_model TEXT, embedding_created_at TEXT,\n\t\t\tFOREIGN KEY (session_id) REFERENCES sessions(id)\n\t\t)"
+      "sql": "CREATE TABLE observations (\n\t\t\t\tid         INTEGER PRIMARY KEY AUTOINCREMENT,\n\t\t\t\tsync_id    TEXT,\n\t\t\t\tsession_id TEXT    NOT NULL,\n\t\t\ttype       TEXT    NOT NULL,\n\t\t\ttitle      TEXT    NOT NULL,\n\t\t\tcontent    TEXT    NOT NULL,\n\t\t\ttool_name  TEXT,\n\t\t\tproject    TEXT,\n\t\t\tscope      TEXT    NOT NULL DEFAULT 'project',\n\t\t\ttopic_key  TEXT,\n\t\t\tnormalized_hash TEXT,\n\t\t\trevision_count INTEGER NOT NULL DEFAULT 1,\n\t\t\tduplicate_count INTEGER NOT NULL DEFAULT 1,\n\t\t\tlast_seen_at TEXT,\n\t\t\tpinned     BOOLEAN NOT NULL DEFAULT 0,\n\t\t\tcreated_at TEXT    NOT NULL DEFAULT (datetime('now')),\n\t\t\tupdated_at TEXT    NOT NULL DEFAULT (datetime('now')),\n\t\t\tdeleted_at TEXT,\n\t\t\treview_after TEXT,\n\t\t\tsuperseded_by_sync_id TEXT,\n\t\t\texpires_at TEXT,\n\t\t\tembedding BLOB,\n\t\t\tembedding_model TEXT,\n\t\t\tembedding_created_at TEXT,\n\t\t\torg TEXT,\n\t\t\tFOREIGN KEY (session_id) REFERENCES sessions(id)\n\t\t)"
     },
     {
       "type": "table",
       "name": "observations_fts",
       "tbl_name": "observations_fts",
-      "sql": "CREATE VIRTUAL TABLE observations_fts USING fts5(\n\t\ttitle,\n\t\tcontent,\n\t\ttool_name,\n\t\ttype,\n\t\tproject,\n\t\ttopic_key,\n\t\ttokenize='trigram',\n\t\tcontent='observations',\n\t\tcontent_rowid='id'\n\t)"
+      "sql": "CREATE VIRTUAL TABLE observations_fts USING fts5(\n\t\ttitle,\n\t\tcontent,\n\t\ttool_name,\n\t\ttype,\n\t\tproject,\n\t\ttopic_key,\n\t\ttokenize='trigram remove_diacritics 1',\n\t\tcontent='observations',\n\t\tcontent_rowid='id'\n\t)"
     },
     {
       "type": "table",
@@ -287,7 +305,7 @@
       "type": "table",
       "name": "prompts_fts",
       "tbl_name": "prompts_fts",
-      "sql": "CREATE VIRTUAL TABLE prompts_fts USING fts5(\n\t\tcontent,\n\t\tproject,\n\t\ttokenize='trigram',\n\t\tcontent='user_prompts',\n\t\tcontent_rowid='id'\n\t)"
+      "sql": "CREATE VIRTUAL TABLE prompts_fts USING fts5(\n\t\tcontent,\n\t\tproject,\n\t\ttokenize='trigram remove_diacritics 1',\n\t\tcontent='user_prompts',\n\t\tcontent_rowid='id'\n\t)"
     },
     {
       "type": "table",
@@ -339,6 +357,12 @@
     },
     {
       "type": "table",
+      "name": "sync_chunk_delete_evidence",
+      "tbl_name": "sync_chunk_delete_evidence",
+      "sql": "CREATE TABLE sync_chunk_delete_evidence (\n\t\t\t\ttarget_key TEXT NOT NULL,\n\t\t\t\tscope TEXT NOT NULL,\n\t\t\t\tmanifest_version INTEGER NOT NULL,\n\t\t\t\tchunk_id TEXT NOT NULL,\n\t\t\t\tdeleted_ids TEXT NOT NULL,\n\t\t\t\tPRIMARY KEY (target_key, scope, manifest_version, chunk_id),\n\t\t\t\tFOREIGN KEY (target_key, chunk_id) REFERENCES sync_chunks(target_key, chunk_id) ON DELETE CASCADE\n\t\t\t)"
+    },
+    {
+      "type": "table",
       "name": "sync_chunks",
       "tbl_name": "sync_chunks",
       "sql": "CREATE TABLE sync_chunks (\n\t\t\t\ttarget_key  TEXT NOT NULL DEFAULT 'local',\n\t\t\t\tchunk_id    TEXT NOT NULL,\n\t\t\t\timported_at TEXT NOT NULL DEFAULT (datetime('now')),\n\t\t\t\tPRIMARY KEY (target_key, chunk_id)\n\t\t\t)"
@@ -353,7 +377,7 @@
       "type": "table",
       "name": "sync_delete_tombstones",
       "tbl_name": "sync_delete_tombstones",
-      "sql": "CREATE TABLE sync_delete_tombstones (\n\t\t\t\tentity      TEXT NOT NULL,\n\t\t\t\tentity_key  TEXT NOT NULL,\n\t\t\t\tsession_id  TEXT,\n\t\t\t\tproject     TEXT NOT NULL DEFAULT '',\n\t\t\t\tdeleted_at        TEXT NOT NULL DEFAULT (datetime('now')),\n\t\t\t\thard_delete       BOOLEAN NOT NULL DEFAULT 1,\n\t\t\t\tactive                   BOOLEAN NOT NULL DEFAULT 1,\n\t\t\t\tlast_mutation_seq        INTEGER NOT NULL DEFAULT 0,\n\t\t\t\tlast_remote_mutation_seq INTEGER, superseded_by_sync_id TEXT,\n\t\t\t\tPRIMARY KEY (entity, entity_key)\n\t\t\t)"
+      "sql": "CREATE TABLE sync_delete_tombstones (\n\t\t\t\tentity      TEXT NOT NULL,\n\t\t\t\tentity_key  TEXT NOT NULL,\n\t\t\t\tsession_id  TEXT,\n\t\t\t\tproject     TEXT NOT NULL DEFAULT '',\n\t\t\t\tdeleted_at        TEXT NOT NULL DEFAULT (datetime('now')),\n\t\t\t\thard_delete       BOOLEAN NOT NULL DEFAULT 1,\n\t\t\t\tactive                   BOOLEAN NOT NULL DEFAULT 1,\n\t\t\t\tlast_mutation_seq        INTEGER NOT NULL DEFAULT 0,\n\t\t\t\tlast_remote_mutation_seq INTEGER,\n\t\t\t\tsuperseded_by_sync_id    TEXT,\n\t\t\t\tPRIMARY KEY (entity, entity_key)\n\t\t\t)"
     },
     {
       "type": "table",
@@ -365,13 +389,13 @@
       "type": "table",
       "name": "sync_mutations",
       "tbl_name": "sync_mutations",
-      "sql": "CREATE TABLE sync_mutations (\n\t\t\t\tseq         INTEGER PRIMARY KEY AUTOINCREMENT,\n\t\t\t\ttarget_key  TEXT NOT NULL,\n\t\t\t\tentity      TEXT NOT NULL,\n\t\t\t\tentity_key  TEXT NOT NULL,\n\t\t\t\top          TEXT NOT NULL,\n\t\t\t\tpayload     TEXT NOT NULL,\n\t\t\t\tsource      TEXT NOT NULL DEFAULT 'local',\n\t\t\t\toccurred_at TEXT NOT NULL DEFAULT (datetime('now')),\n\t\t\t\tacked_at    TEXT,\n\t\t\t\tdisposition TEXT NOT NULL DEFAULT 'pending',\n\t\t\t\tdisposition_reason TEXT,\n\t\t\t\tdisposition_evidence TEXT,\n\t\t\t\tdisposition_at TEXT, project TEXT NOT NULL DEFAULT '',\n\t\t\t\tFOREIGN KEY (target_key) REFERENCES sync_state(target_key)\n\t\t\t)"
+      "sql": "CREATE TABLE sync_mutations (\n\t\t\t\tseq         INTEGER PRIMARY KEY AUTOINCREMENT,\n\t\t\t\ttarget_key  TEXT NOT NULL,\n\t\t\t\tentity      TEXT NOT NULL,\n\t\t\t\tentity_key  TEXT NOT NULL,\n\t\t\t\top          TEXT NOT NULL,\n\t\t\t\tpayload     TEXT NOT NULL,\n\t\t\t\tsource      TEXT NOT NULL DEFAULT 'local',\n\t\t\t\toccurred_at TEXT NOT NULL DEFAULT (datetime('now')),\n\t\t\t\tacked_at    TEXT,\n\t\t\t\tdisposition TEXT NOT NULL DEFAULT 'pending',\n\t\t\t\tdisposition_reason TEXT,\n\t\t\t\tdisposition_evidence TEXT,\n\t\t\t\tdisposition_at TEXT,\n\t\t\t\tproject TEXT NOT NULL DEFAULT '',\n\t\t\t\tFOREIGN KEY (target_key) REFERENCES sync_state(target_key)\n\t\t\t)"
     },
     {
       "type": "table",
       "name": "sync_state",
       "tbl_name": "sync_state",
-      "sql": "CREATE TABLE sync_state (\n\t\t\t\ttarget_key           TEXT PRIMARY KEY,\n\t\t\t\tlifecycle            TEXT NOT NULL DEFAULT 'idle',\n\t\t\t\tlast_enqueued_seq    INTEGER NOT NULL DEFAULT 0,\n\t\t\t\tlast_acked_seq       INTEGER NOT NULL DEFAULT 0,\n\t\t\t\tlast_pulled_seq      INTEGER NOT NULL DEFAULT 0,\n\t\t\t\tconsecutive_failures INTEGER NOT NULL DEFAULT 0,\n\t\t\t\tbackoff_until        TEXT,\n\t\t\t\tlease_owner          TEXT,\n\t\t\t\tlease_until          TEXT,\n\t\t\t\tlast_error           TEXT,\n\t\t\t\tlast_success_at      TEXT,\n\t\t\t\tupdated_at           TEXT NOT NULL DEFAULT (datetime('now'))\n\t\t\t, reason_code TEXT, reason_message TEXT)"
+      "sql": "CREATE TABLE sync_state (\n\t\t\t\ttarget_key           TEXT PRIMARY KEY,\n\t\t\t\tlifecycle            TEXT NOT NULL DEFAULT 'idle',\n\t\t\t\tlast_enqueued_seq    INTEGER NOT NULL DEFAULT 0,\n\t\t\t\tlast_acked_seq       INTEGER NOT NULL DEFAULT 0,\n\t\t\t\tlast_pulled_seq      INTEGER NOT NULL DEFAULT 0,\n\t\t\t\tconsecutive_failures INTEGER NOT NULL DEFAULT 0,\n\t\t\t\tbackoff_until        TEXT,\n\t\t\t\tlease_owner          TEXT,\n\t\t\t\tlease_until          TEXT,\n\t\t\t\tlast_error           TEXT,\n\t\t\t\tlast_success_at      TEXT,\n\t\t\t\tupdated_at           TEXT NOT NULL DEFAULT (datetime('now')),\n\t\t\t\treason_code          TEXT,\n\t\t\t\treason_message       TEXT\n\t\t\t)"
     },
     {
       "type": "table",

@@ -22,6 +22,7 @@
 | `project/` | Detección y canonicalización del nombre de proyecto |
 | `mcp/` | Servidor MCP, perfiles de herramientas, instrucciones |
 | `server/` | Router HTTP, autenticación, contrato de runtime |
+| `daemon/` | Archivo de proceso, sonda y bloqueo del servidor en segundo plano |
 | `sync/` | Manifest y chunks de Git Sync |
 | `diagnostic/` | Checks de doctor y reparaciones |
 | `llm/` | Ejecución de comparaciones semánticas mediante `copilot -p` |

@@ -43,7 +43,7 @@ export function searchPromptsRoute(ctx) {
   try {
     rows = searchPrompts(ctx.store, text, res.project ?? '', queryInt(ctx.query, 'limit', 10));
   } catch (err) {
-    throw new HttpError(500, err.message);
+    throw new HttpError(err.code === 'fts_query_too_large' ? 400 : 500, err.message);
   }
   sendJson(ctx.res, 200, rows.map(promptJson));
 }

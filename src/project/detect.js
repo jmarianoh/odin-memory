@@ -49,6 +49,7 @@ export const scanClock = { now: () => Date.now() };
  * @property {string} [warning]
  * @property {Error} [error]
  * @property {string[]} [available_projects]
+ * @property {string} [org] organización declarada en `.odin-memory/config.json`
  */
 
 /**
@@ -172,8 +173,13 @@ function readConfigAt(projectDir) {
   if (name !== undefined && typeof name !== 'string') {
     return invalidConfigResult(projectDir, `parse ${configPath}: project_name must be a string`);
   }
+  if (config?.org != null && typeof config.org !== 'string') {
+    return invalidConfigResult(projectDir, `parse ${configPath}: org must be a string`);
+  }
   try {
-    return { project: normalizeConfigProjectName(name), source: SOURCE_CONFIG, path: projectDir };
+    const result = { project: normalizeConfigProjectName(name), source: SOURCE_CONFIG, path: projectDir };
+    const org = goTrim(config?.org ?? '');
+    return org === '' ? result : { ...result, org };
   } catch (err) {
     return invalidConfigResult(projectDir, err.message); // el prefijo queda duplicado, como en el original
   }

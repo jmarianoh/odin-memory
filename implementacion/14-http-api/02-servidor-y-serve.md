@@ -10,6 +10,7 @@ new HttpServer(store, {
   cwd,               // () => process.cwd()
   socketPath,        // escucha en un socket Unix en lugar de TCP
   sessionOwnedToken, // autentica TODAS las rutas con este token
+  daemonToken,       // identidad del servidor en segundo plano; la publica /health
   onWrite,           // () => void tras cada escritura local (aviso al sincronizador)
   syncStatus,        // (proyecto) => estado; por defecto storeSyncStatus(store, { defaultProject })
   defaultProject,    // proyecto del estado de sincronización cuando la petición no trae ninguno
@@ -20,7 +21,7 @@ new HttpServer(store, {
 
 | Miembro | Comportamiento |
 |---|---|
-| `await listen()` | Enlaza y empieza a atender. Devuelve `{ address, reused }`. TCP: solo `127.0.0.1`. Socket: `prepareSocket` + `listenSecure`. Con `EADDRINUSE` (y sin token de sesión ni socket): si `GET /health` del puerto (hasta 5 intentos, 500 ms cada uno, 50 ms entre ellos) devuelve **el mismo `instance_id`**, registra `[odin] HTTP server did not bind on 127.0.0.1:<puerto>: an existing instance owns the port` y devuelve `reused: true`; si no, lanza `odin server: listen 127.0.0.1:<puerto>: already owned by a different or legacy instance`. Cualquier otro fallo: `odin server: listen <destino>: <causa>`. Registra `[odin] HTTP server listening on <destino>` |
+| `await listen()` | Enlaza y empieza a atender. Devuelve `{ address }`. TCP: solo `127.0.0.1`. Socket: `prepareSocket` + `listenSecure`. Con `EADDRINUSE` (y sin token de sesión ni socket): si `GET /health` del puerto (hasta 5 intentos, 500 ms cada uno, 50 ms entre ellos) devuelve **el mismo `instance_id`**, lanza `odin server: listen 127.0.0.1:<puerto>: an existing instance owns the port`; si no, lanza `odin server: listen 127.0.0.1:<puerto>: already owned by a different or legacy instance`. Cualquier otro fallo: `odin server: listen <destino>: <causa>`. Registra `[odin] HTTP server listening on <destino>` |
 | `generationInvalidated` | Promesa que se resuelve una sola vez cuando, tras una petición, `store.generationError()` es `DatabaseGenerationChangedError` |
 | `await close()` | Deja de aceptar conexiones y borra el socket propio. Idempotente |
 | `await shutdown(graceMs = 5000)` | `close()` esperando a las peticiones en curso; pasado el plazo corta las conexiones |
@@ -49,13 +50,13 @@ odin serve --session-owned
 * Modo de sesión propia (`validateSessionOwned`): si aparece `--session-owned`, no puede estar definida **ninguna** de `ODIN_URL`, `ODIN_PORT`, `ODIN_SOCKET` (aunque esté vacía; `session-owned serve conflicts with <VAR>; unset it`), ningún otro argumento (`session-owned serve accepts no port or socket arguments`) y `ODIN_TOKEN` debe ser hexadecimal de 64 caracteres (`session-owned serve requires a private 256-bit hex ODIN_TOKEN`). Puerto 0 (libre).
 * Si no: puerto 7438; `ODIN_PORT` (1–65535; lo demás se ignora) fija el puerto; `ODIN_SOCKET` (recortado) el socket; los argumentos: `--socket RUTA` / `--socket=RUTA` (vacío: `--socket requires a path`), o un entero (cualquier entero con signo opcional) como puerto; otro texto: `unknown serve argument: <texto>`. Socket y puerto explícito juntos: `socket transport cannot be combined with an explicit TCP port`.
 
-Ciclo de `cmdServe`:
+`cmdServe` interpreta los argumentos y llama a `serveWith(cli, config, options)`, el cuerpo que comparte con `odin run` (`../24-servidor-en-segundo-plano.md`):
 
 1. Abre el almacén (fallo → `odin: <causa>`, código 1).
 2. En sesión propia espera un turno del bucle de eventos para observar un cierre previo de la entrada; si ya se cerró, sale con 0 sin enlazar.
-3. Crea el `HttpServer` (`sessionOwnedToken` = `ODIN_TOKEN` en sesión propia) y llama a `listen()`. Atiende hasta lo primero que ocurra: `generationInvalidated`, cierre de la entrada estándar (solo sesión propia), `SIGINT`/`SIGTERM`, o `reused` (sale enseguida con 0).
+3. Crea el `HttpServer` (`sessionOwnedToken` = `ODIN_TOKEN` en sesión propia) y llama a `listen()`. Atiende hasta lo primero que ocurra: `generationInvalidated`, cierre de la entrada estándar (solo sesión propia), o `SIGINT`/`SIGTERM`. Si el proceso lo lanzó `odin run -d` (`daemonChild`), pasa su `daemonToken` y su `onReady`, que anota el proceso tras enlazar el puerto.
 4. Registra `[odin] session owner disconnected; shutting down...` o `[odin] shutting down...`, hace `shutdown(5000)` y cierra el almacén.
-5. Si la base cambió de identidad: `[odin] database generation changed; stopping server; restart Odin` y `odin: Database generation changed; restart odin` (código 1). Si `listen()` falló: `odin: <causa>` (código 1).
+5. Si la base cambió de identidad: `[odin] database generation changed; stopping server; restart Odin` y `odin: Database generation changed; restart odin` (código 1). Si `listen()` falló, también porque otra instancia del mismo almacén ya ocupa el puerto: `odin: <causa>` (código 1).
 
 ### Línea de disponibilidad de la sesión propia
 

@@ -50,7 +50,7 @@ Cada función devuelve `{ res, err }`. A diferencia de las lecturas, una escritu
 
 - `resolveWriteProject(ctx)`: detecta desde `cwd`; el error es `res.error`.
 - `resolveWriteProjectWithProcessOverride(ctx, requireKnownProcess)`: `resolveReadProject(ctx, '', detectorDeCaptura, requireKnownProcess)` (`projects.js`).
-- `processProjectResult(ctx)` (interna): si hay proyecto fijado para el proceso, `resolve({ mode: 'current', processOverride, env })`; devuelve `{ ok, res, err }`.
+- `processProjectResult(ctx)`: si hay proyecto fijado para el proceso, `resolve({ mode: 'current', processOverride, env })`; devuelve `{ ok, res, err }`.
 - `containsProjectChoice(disponibles, eleccion)`: comparación con recorte. `normalizedProjectCollisions(candidatos, eleccion)` → `[normalizado, lista]`: los candidatos (recortados, sin repetir) que al normalizarse coinciden con la elección; si son menos de dos la lista es vacía.
 - `resolveWriteProjectWithChoice(ctx, eleccion, motivo, validarToken)`: resuelve normalmente; **sin error** devuelve eso e ignora la elección; un error que no es de ambigüedad se devuelve tal cual; si `motivo` recortado no es `user_selected_after_ambiguous_project` se devuelve la ambigüedad. Si lo es: la elección recortada debe ser una de las disponibles (si no, `invalidProjectChoice`); no debe chocar al normalizarse con otra (`projectNameCollision`); `validarToken(res, eleccion)` → `{ provided, valid }`: no proporcionado → `missingRecoveryToken`, inválido → `invalidRecoveryToken`. Éxito: `{ ...res, project: eleccion, source: 'user_selected_after_ambiguous_project', path: resolveAmbiguousChoicePath(res.path, eleccion), warning: 'project selected by user after ambiguous_project recovery' }`.
 - `resolveWriteProjectWithChoiceAndProcessOverride(ctx, eleccion, motivo, validarToken)`: sin elección → proyecto del proceso/detección; con elección → `…WithChoice`.
@@ -94,7 +94,7 @@ Un argumento de tipo incorrecto se trata como ausente (`strArg`/`intArg`/`boolAr
 6. `suggestedTopicKey = suggestTopicKey(type, title, content)`.
 7. **Proyecto parecido**: si el proyecto no tiene observaciones y existen otros nombres, `findSimilar(proyecto, nombres, 3)`; con coincidencia: `⚠️ Project "<p>" has no memories. Similar project found: "<mejor>" (<n> memories). Consider using that name instead.`
 8. Evidencia, `ensureImplicitSession`, `truncation = contentTruncation(content)`.
-9. `addObservation({ project_provenance, session_id, type, title, content, project, scope, topic_key })` (error → `Failed to save: …`).
+9. `addObservation({ project_provenance, session_id, type, title, content, project, scope, org, topic_key })` (error → `Failed to save: …`). `org` es el argumento recortado o, si falta, `inspectOrg(ctx)`: la organización de la configuración más cercana al directorio de trabajo.
 10. Prompt vigente: `activity.currentPrompt(session, project)` → `capturePromptForSave(store, capture_prompt, …)`; un error se escribe en stderr (`odin: auto prompt capture error (non-fatal): …`) y se ignora. `activity.recordSaveForProject(session, project)`.
 11. Texto: `Memory saved: "<título>" (<tipo>)`; si no se pasó `topic_key` y hay sugerida: `\nSuggested topic_key: <clave>`; + aviso de truncamiento; + aviso de ruta absoluta (sobre el contenido **guardado**); + `\n<aviso de normalización>`; + `\n<aviso de proyecto parecido>`.
 12. **Candidatos de conflicto** (tras confirmar): `findCandidates(id, { project, scope, require_save_relevance: true, bm25_floor?, limit? })`. Un fallo no revierte el guardado: se escribe en stderr, el envelope lleva `candidate_detection_status: "incomplete"` y el texto `\nCONFLICT DETECTION INCOMPLETE — observation saved; pending relations may be partially persisted. Returned candidates include only confirmed pending judgments.`
@@ -120,7 +120,8 @@ Otra acción → `action must be one of: list, mark_reviewed`.
 
 ### `mem_save_prompt`
 
-Argumentos `content`, `session_id`, `project`, `project_choice_reason`, `recovery_token`.
+Argumentos `content`, `session_id`, `project`, `project_choice_reason`, `recovery_token`, `directory` y su alias `cwd`.
+- **Directorio de la llamada** (`promptWorkspaceDirectory`): para un servidor compartido por varios espacios de trabajo. Se toma el primero de `directory`/`cwd` que no esté en blanco; debe ser una cadena (`<clave> must be a string`), absoluto (`<clave> must be an absolute directory`), existir (`<clave> is unavailable: <causa>`) y ser un directorio (`<clave> must name a directory`); si no, error de uso `Invalid workspace directory: <detalle>` antes de resolver nada. Sustituye al directorio del proceso **solo en esa llamada**: proyecto sin sesión, sesión de reserva, evidencia y registro implícito. La autoridad de un `session_id` explícito se sigue resolviendo con el contexto original. Sin sesión y con directorio, el proyecto fijado para el proceso manda (`processProjectResult`) y, si no lo hay, se detecta desde ese directorio.
 - **Con `session_id`** el prompt conserva la autoridad de la sesión: si el motivo es `user_selected…` se resuelve antes el proyecto (configuración inválida → su error); si ese primer resultado **no** es una ambigüedad, se descartan `project` y el motivo (no pueden forzar un proyecto fuera de una ambigüedad genuina). Luego `resolveSaveWriteProjectWithProcessOverride(proyecto, presente = proyecto recortado no vacío, motivo, sesión)`.
 - **Sin `session_id`**: `resolveWriteProjectWithChoiceAndProcessOverride`.
 - Errores → `writeProjectErrorResult(activity, recoverySessionId, …)`. Sin sesión: `resolveFallbackSessionId` (fallo → `Failed to save prompt: …`). Evidencia → `ensureImplicitSession` → `addPrompt` (fallo → `Failed to save prompt: …`). `activity.recordPrompt(sesión, proyecto, contenido)`.
@@ -128,7 +129,7 @@ Argumentos `content`, `session_id`, `project`, `project_choice_reason`, `recover
 
 ### `mem_session_summary`
 
-`content` en blanco → `content is required for mem_session_summary` (antes de resolver proyecto). `prepareWriteProject`; sin `session_id`: reserva (fallo → `Failed to save session summary: …`); `ensureImplicitSession`; `addObservation` de tipo `session_summary`, título `Session summary: <proyecto>`, con evidencia (fallo → `Failed to save session summary: …`). `activity.recordProjectSave(proyecto)`. Texto: `Session summary saved for project "<p>"` y, si `activity.activityScore(manual-save-<p>)` no es vacío, `\n<puntuación>` (cuenta las llamadas de lectura y de sesión de la sesión de reserva, no los guardados). Envelope: `judgment_required: false`, `id`, `sync_id`, `state`, `review_after?`.
+`content` en blanco → `content is required for mem_session_summary` (antes de resolver proyecto). `prepareWriteProject`; sin `session_id`: reserva (fallo → `Failed to save session summary: …`); `ensureImplicitSession`; `addObservation` de tipo `session_summary`, título `Session summary: <proyecto>`, `org` = `inspectOrg(ctx)`, con evidencia (fallo → `Failed to save session summary: …`). `activity.recordProjectSave(proyecto)`. Texto: `Session summary saved for project "<p>"` y, si `activity.activityScore(manual-save-<p>)` no es vacío, `\n<puntuación>` (cuenta las llamadas de lectura y de sesión de la sesión de reserva, no los guardados). Envelope: `judgment_required: false`, `id`, `sync_id`, `state`, `review_after?`.
 
 ### `mem_session_start`
 
