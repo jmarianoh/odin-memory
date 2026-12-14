@@ -1,0 +1,16 @@
+<div class="asd-grid-container asd-p-16">
+	<asd-headtitle class="asd-mb-16 asd-text--lg" [title]="title">
+		<be-generate-docs></be-generate-docs>
+	</asd-headtitle>
+
+	<div class="asd-col">
+		<div class="asd-col--12">
+			<div class="asd-pb-12">
+				<be-stepper></be-stepper>
+			</div>
+
+			<router-outlet></router-outlet>
+		</div>
+	</div>
+</div>
+<be-modal-error></be-modal-error>

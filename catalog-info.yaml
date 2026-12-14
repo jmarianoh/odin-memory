@@ -1,0 +1,23 @@
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: ejemplo-app # Nombre único del repositorio. gitllab
+  description: Aplicación Frontend.
+  tags:
+    - angular
+  links:
+    - url: http://gitlab.banco.bestado.cl/BECHE/apps/ejemplo-app # URL al repositorio de código. gitllab
+      title: Código Fuente
+      icon: gitlab
+  annotations:
+    # Indica que la documentación técnica está en el mismo directorio.
+    #backstage.io/techdocs-ref: dir:.
+spec:
+  type: website
+  lifecycle: production
+  owner: group:nombre-celula
+  # Sistema al que pertenece este componente (id funcionalidad)
+  system: id-funcionalidad
+  # APIs que esta aplicación consume
+  consumesApi:
+    - api:default/ejemplo-bff

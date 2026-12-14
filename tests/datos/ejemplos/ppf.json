@@ -1,0 +1,39 @@
+{
+  "historia": "DEMO",
+  "funcionalidad": "Inicio de la plantilla",
+  "casos": [
+    {
+      "id": "WEB_0001_0000_0001",
+      "escenario": "ESC-US1-01",
+      "tipo": "Despliegue de Información",
+      "precondicion": "Aplicación de ejemplo disponible.",
+      "descripcion": "Comprobar la carga de la portada.",
+      "pasos": [
+        {
+          "accion": "Abrir la ruta inicial.",
+          "validacion": "La página responde correctamente."
+        },
+        {
+          "accion": "Revisar el encabezado y la lista de etapas.",
+          "validacion": "Se muestran el nombre de la aplicación y las etapas."
+        }
+      ],
+      "esperado": "Portada visible con título y lista de etapas."
+    },
+    {
+      "id": "WEB_0001_0000_0002",
+      "escenario": "ESC-US1-01",
+      "perfil": "movil",
+      "tipo": "Compatibilidad Diseño Web",
+      "precondicion": "Perfil táctil Android o iPhone.",
+      "descripcion": "Verificar la distribución al cambiar la orientación.",
+      "pasos": [
+        {
+          "accion": "Abrir en vertical y pasar a horizontal.",
+          "validacion": "El título y la lista permanecen visibles y la página cabe en el ancho disponible."
+        }
+      ],
+      "esperado": "La portada conserva el contenido sin desplazamiento horizontal."
+    }
+  ]
+}

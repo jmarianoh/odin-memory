@@ -1,0 +1,15 @@
+@if (stepperState().showStepper) {
+	<asd-steps [indexActive]="stepperState().active">
+		@for (step of stepperState().dataSource; track $index) {
+			<asd-step [index]="step.id" [state]="step.state">
+				<div [hidden]="step.id !== 0 && step.id !== stepperState().dataSource.length - 1 && breakpoint() === 'mobile'">
+					@if (step.id === stepperState().dataSource.length - 1 && breakpoint() === 'mobile') {
+						Paso {{ stepperState().active + 1 }}/{{ stepperState().dataSource.length }}
+					} @else {
+						{{ step.label }}
+					}
+				</div>
+			</asd-step>
+		}
+	</asd-steps>
+}

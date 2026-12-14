@@ -1,0 +1,56 @@
+<asd-modal width="430px" [hiddenCloseButton]="true" [(visible)]="errorHandler.modalErrorTecnico">
+	<div asd-modal-header>
+		<div class="asd-flex asd-justify--center">
+			<asd-icon alt="icono" size="48" name="asd_alert_circle" color="#3468B7" />
+		</div>
+		<div class="asd-mx-60">
+			<h2 class="asd-mt-16 asd-text__align--center asd-text--md asd-semibold">
+				{{ errorHandler.modalData.titulo }}
+			</h2>
+		</div>
+	</div>
+	<div asd-modal-body>
+		<div class="asd-text--sm asd-text__align--center" [innerHtml]="errorHandler.modalData.mensaje"></div>
+		<p class="pt-2" [innerHtml]="errorHandler.modalData.codigo"></p>
+	</div>
+	<div asd-modal-footer class="asd-flex asd-justify--center asd-gap-16 asd-mt-8">
+		<button asd-button (click)="errorHandler.modalErrorTecnico = false">Cerrar</button>
+	</div>
+</asd-modal>
+
+<asd-modal width="430px" [hiddenCloseButton]="true" [(visible)]="errorHandler.modalErrorNegocio">
+	<div asd-modal-header>
+		<div class="asd-flex asd-justify--center">
+			<asd-icon alt="icono" size="48" name="asd_alert_circle" color="#3468B7" />
+		</div>
+		<div class="asd-mx-60">
+			<h2 class="asd-mt-16 asd-text__align--center asd-text--md asd-semibold">
+				{{ errorHandler.modalData.titulo }}
+			</h2>
+		</div>
+	</div>
+	<div asd-modal-body>
+		<div class="asd-text--sm asd-text__align--center" [innerHtml]="errorHandler.modalData.mensaje"></div>
+	</div>
+	<div asd-modal-footer class="asd-flex asd-justify--center asd-gap-16 asd-mt-8">
+		<button asd-button (click)="errorHandler.modalErrorNegocio = false">Cerrar</button>
+	</div>
+</asd-modal>
+
+<asd-modal width="420px" [hiddenCloseButton]="true" [(visible)]="errorHandler.modalErrorAlerta">
+	<div asd-modal-header>
+		<div class="asd-flex asd-justify--center">
+			<asd-icon alt="icono" size="48" name="asd_alert_circle" color="#3468B7" />
+		</div>
+		<div class="asd-mx-60">
+			<h2 class="asd-mt-16 asd-text__align--center asd-text--md asd-semibold">{{ errorHandler.modalData.titulo }}</h2>
+		</div>
+	</div>
+	<div asd-modal-body class="asd-text--sm asd-text__align--center">
+		<p>{{ errorHandler.modalData.mensaje }}</p>
+		<p>{{ errorHandler.modalData.codigo }}</p>
+	</div>
+	<div asd-modal-footer class="asd-flex asd-justify--center asd-gap-16 asd-mt-8">
+		<button asd-button asdType="outlined" (click)="errorHandler.modalErrorAlerta = false">Cerrar</button>
+	</div>
+</asd-modal>

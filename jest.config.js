@@ -1,0 +1,42 @@
+module.exports = {
+  preset: 'jest-preset-angular',
+  setupFilesAfterEnv: ['<rootDir>/setup-jest.ts'],
+  moduleNameMapper: {
+    '^src/(.*)$': '<rootDir>/src/$1',
+    '^@components/(.*)$': '<rootDir>/src/app/components/$1',
+    '^@directives/(.*)$': '<rootDir>/src/app/directives/$1',
+    '^@guards/(.*)$': '<rootDir>/src/app/guards/$1',
+    '^@interceptors/(.*)$': '<rootDir>/src/app/interceptors/$1',
+    '^@interfaces/(.*)$': '<rootDir>/src/app/interfaces/$1',
+    '^@mocks/(.*)$': '<rootDir>/src/app/mocks/$1',
+    '^@pages/(.*)$': '<rootDir>/src/app/pages/$1',
+    '^@pipes/(.*)$': '<rootDir>/src/app/pipes/$1',
+    '^@services/(.*)$': '<rootDir>/src/app/services/$1',
+    '^@utils/(.*)$': '<rootDir>/src/app/utils/$1',
+    '^@env/(.*)$': '<rootDir>/src/environments/$1',
+    '^uuid$': 'uuid'
+  },
+  moduleDirectories: ['node_modules', 'src'],
+  collectCoverageFrom: [
+    'src/app/**/*.ts',
+    '!src/app/**/*.spec.ts',
+    '!src/app/**/*.d.ts',
+    '!src/app/interfaces/**',
+    '!src/app/**/*.interface.ts',
+    '!src/app/**/*.model.ts',
+    '!src/app/**/*mock.ts',
+    '!src/app/**/*mocks.ts',
+  ],
+  coverageDirectory: '<rootDir>/coverage',
+  coverageReporters: ['text', 'lcov', 'html', 'json-summary'],
+  coverageThreshold: {
+    global: {
+      branches: 90,
+      functions: 90,
+      lines: 90,
+      statements: 90,
+    },
+  },
+  testEnvironment: 'jsdom',
+  testMatch: ['<rootDir>/src/**/*.spec.ts'],
+};
