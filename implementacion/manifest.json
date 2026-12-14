@@ -239,7 +239,7 @@
         "test/unit/cli/daemon.test.js"
       ],
       "sha256": "fcdfae08817c01fa27fab9afadded2810ea4fd7dc83c79dde881f26978aa6f88",
-      "docSha256": "9bd9fa6b3c1f9c15e5fa4f78fef94e211dd8cf20d23954745ca859243018ae2c"
+      "docSha256": "79dd782c79d9c02ee892ef93f2c1ffcf98797f8f7a79705f0ca4645a3933b52a"
     },
     {
       "path": "src/cli/commands/setup.js",
@@ -1271,7 +1271,7 @@
         "test/unit/server/routes.test.js"
       ],
       "sha256": "6d58acf7e733861ca7347d03d33f9d06adf18e3a941b0b8ad77f4e33cac18b7e",
-      "docSha256": "9bd9fa6b3c1f9c15e5fa4f78fef94e211dd8cf20d23954745ca859243018ae2c"
+      "docSha256": "79dd782c79d9c02ee892ef93f2c1ffcf98797f8f7a79705f0ca4645a3933b52a"
     },
     {
       "path": "src/server/project.js",
@@ -1410,8 +1410,8 @@
         "test/unit/server/routes.test.js",
         "test/unit/server/serve.test.js"
       ],
-      "sha256": "ffd8d961267bde05c4c9bbfedfc3dd1a16408f9e44ec1747b8e97d1258b66eab",
-      "docSha256": "9bd9fa6b3c1f9c15e5fa4f78fef94e211dd8cf20d23954745ca859243018ae2c"
+      "sha256": "2d72d28c2c44d16e7a314e3a50845d5527c7a462080b7b410e33f1a477a27cc6",
+      "docSha256": "79dd782c79d9c02ee892ef93f2c1ffcf98797f8f7a79705f0ca4645a3933b52a"
     },
     {
       "path": "src/server/sync-status.js",
@@ -1422,7 +1422,7 @@
         "test/unit/server/details.test.js"
       ],
       "sha256": "c09ae54ab41d353ce0e32690d48cdd9118823e03d9bbe3914feb9f546e314cc4",
-      "docSha256": "9bd9fa6b3c1f9c15e5fa4f78fef94e211dd8cf20d23954745ca859243018ae2c"
+      "docSha256": "79dd782c79d9c02ee892ef93f2c1ffcf98797f8f7a79705f0ca4645a3933b52a"
     },
     {
       "path": "src/server/unix-socket.js",
@@ -1433,7 +1433,7 @@
         "test/unit/server/details.test.js"
       ],
       "sha256": "c10f6f3d2f4e6979f0cb5e5253743070a4ffc2d90e84e612f0d14e1256def44e",
-      "docSha256": "9bd9fa6b3c1f9c15e5fa4f78fef94e211dd8cf20d23954745ca859243018ae2c"
+      "docSha256": "79dd782c79d9c02ee892ef93f2c1ffcf98797f8f7a79705f0ca4645a3933b52a"
     },
     {
       "path": "src/setup/files.js",
@@ -1935,7 +1935,7 @@
         "test/unit/store/sync-lifecycle.test.js"
       ],
       "sha256": "a5c48790d70d3b37cf1120f355be2791027ee8e4cc029c1e1028b4ad9ebb3dc9",
-      "docSha256": "9bd9fa6b3c1f9c15e5fa4f78fef94e211dd8cf20d23954745ca859243018ae2c"
+      "docSha256": "79dd782c79d9c02ee892ef93f2c1ffcf98797f8f7a79705f0ca4645a3933b52a"
     },
     {
       "path": "src/store/text.js",

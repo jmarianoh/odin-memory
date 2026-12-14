@@ -26,6 +26,7 @@ new HttpServer(store, {
 | `await close()` | Deja de aceptar conexiones y borra el socket propio. Idempotente |
 | `await shutdown(graceMs = 5000)` | `close()` esperando a las peticiones en curso; pasado el plazo corta las conexiones |
 | `requestTimeout` | Desactivado (`0`); `headersTimeout` 60 s |
+| Tamaño de cabeceras | `maxHeaderSize` de 1 MiB: una búsqueda larga en la URL llega a la validación del almacén, que responde `400` si excede, en lugar del `431` de Node |
 
 ## Socket Unix (`src/server/unix-socket.js`)
 

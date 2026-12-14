@@ -55,6 +55,15 @@ odin search "autenticación" --all --org mi-equipo
 odin projects list --org mi-equipo
 ```
 
+### Desinstalar
+
+```bash
+scripts/desinstalar-odin.sh          # simulacro: muestra lo que haría
+scripts/desinstalar-odin.sh --yes    # lo hace; antes guarda una copia de tus datos en $HOME
+```
+
+Detiene todos los procesos de odin y borra `~/.odin-memory`; con `--keep-data` conserva los datos.
+
 ## Estado
 
 En construcción por fases. El plan y la especificación para reconstruir el proyecto desde cero están en [`implementacion/`](implementacion/README.md).

@@ -80,7 +80,9 @@ export class HttpServer {
     for (const route of ROUTES) {
       this.router.add(route.pattern, { handler: route.handler, auth: route.auth === true, configured: route.configured === true });
     }
-    this.http = createServer((req, res) => {
+    // 1 MiB, como Go: una búsqueda larga en la URL llega a la validación del almacén
+    // (400) en lugar de cortarse con el 431 de Node.
+    this.http = createServer({ maxHeaderSize: 1 << 20 }, (req, res) => {
       this.#serve(req, res).catch((err) => this.#unexpected(res, err));
     });
     this.http.requestTimeout = 0;
