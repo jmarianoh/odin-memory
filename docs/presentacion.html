@@ -143,6 +143,7 @@ svg .ico { color: var(--accent); } svg .ico.b { color: var(--blue); } svg .ico.g
 /* ── Piezas específicas ── */
 .hero { display: grid; gap: 28px; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); align-items: center; }
 @media (max-width: 760px) { .hero { grid-template-columns: 1fr; } }
+.hero .diagram > svg { min-width: 0; }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
 .stat { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
 .stat b { display: block; font: 700 1.9rem/1.1 var(--display); color: var(--accent); font-variant-numeric: tabular-nums; }
@@ -241,7 +242,7 @@ svg .ico { color: var(--accent); } svg .ico.b { color: var(--blue); } svg .ico.g
   <div class="wrap">
     <div class="hero">
       <div class="head" style="gap:18px">
-        <span class="kicker rise">Presentación del proyecto · versión 0.31.0</span>
+        <span class="kicker rise">Presentación del proyecto · versión 0.34.0</span>
         <h1 class="rise" style="--d:.1s">Odin Memory</h1>
         <p class="lead rise" style="--d:.2s">La memoria a largo plazo para tu asistente de IA en GitHub Copilot. Recuerda decisiones, errores resueltos y preferencias entre conversaciones, y vive en tu computador.</p>
         <p class="hint rise" style="--d:.3s">Avanza con las flechas del teclado o los botones de abajo. El interruptor de arriba cambia entre explicación sencilla y detalle técnico.</p>
@@ -269,7 +270,7 @@ svg .ico { color: var(--accent); } svg .ico.b { color: var(--blue); } svg .ico.g
     <div class="stats">
       <div class="stat pop" style="--d:.4s"><b data-count="27">27</b><span>herramientas para el asistente</span></div>
       <div class="stat pop" style="--d:.5s"><b data-count="6">6</b><span>ganchos (hooks) de Copilot</span></div>
-      <div class="stat pop" style="--d:.6s"><b data-count="1006">1006</b><span>pruebas automáticas</span></div>
+      <div class="stat pop" style="--d:.6s"><b data-count="1043">1043</b><span>pruebas automáticas</span></div>
       <div class="stat pop" style="--d:.7s"><b data-count="0">0</b><span>servicios en la nube obligatorios</span></div>
     </div>
     <div class="note"><b class="tag">Dato curioso</b><p>En la mitología nórdica Odín enviaba cada día a dos cuervos a recorrer el mundo: Huginn, el pensamiento, y Muninn, la memoria. Los asistentes de IA ya piensan bien. Este proyecto es el segundo cuervo.</p></div>
@@ -447,11 +448,12 @@ svg .ico { color: var(--accent); } svg .ico.b { color: var(--blue); } svg .ico.g
       </svg>
     </div>
     <div class="grid">
-      <div class="panel"><h3>Filtros útiles</h3><p class="muted" style="margin-top:6px">Por proyecto, tipo y alcance. También se puede buscar en todos los proyectos a la vez.</p></div>
+      <div class="panel"><h3>Filtros útiles</h3><p class="muted" style="margin-top:6px">Por proyecto, tipo, alcance y organización. También se puede buscar en todos los proyectos a la vez.</p></div>
       <div class="panel"><h3>Cronología</h3><p class="muted" style="margin-top:6px">Desde un resultado se puede ver qué pasó justo antes y justo después en esa sesión.</p></div>
+      <div class="panel"><h3>Sin preocuparse por las tildes</h3><p class="muted" style="margin-top:6px">Buscar <code>sesion</code> encuentra «sesión», y al revés.</p></div>
     </div>
-    <div class="note only-simple"><b class="tag">En simple</b><p>Funciona como el buscador de tu teléfono: aunque escribas la mitad de una palabra, te muestra las notas más parecidas primero.</p></div>
-    <div class="note tech only-tech"><b class="tag">Técnico</b><div><p>FTS5 con tokenizador trigram y ordenamiento <code>bm25</code> con pesos por columna más refuerzos. Cada palabra se entrecomilla antes de llegar a FTS para que los símbolos no se interpreten como operadores. Si algún término tiene menos de 3 caracteres, el trigram no lo cubre y se usa <code>LIKE</code> con escape.</p></div></div>
+    <div class="note only-simple"><b class="tag">En simple</b><p>Funciona como el buscador de tu teléfono: aunque escribas la mitad de una palabra o te olvides una tilde, te muestra las notas más parecidas primero.</p></div>
+    <div class="note tech only-tech"><b class="tag">Técnico</b><div><p>FTS5 con tokenizador trigram y ordenamiento <code>bm25</code> con pesos por columna más refuerzos. Cada palabra se entrecomilla antes de llegar a FTS para que los símbolos no se interpreten como operadores. Si algún término tiene menos de 3 caracteres, el trigram no lo cubre y se usa <code>LIKE</code> con escape. El tokenizador es <code>trigram remove_diacritics 1</code>. Una consulta de más de 65 536 bytes, o de más de 768 términos con alguno corto, se rechaza con un mensaje claro.</p></div></div>
   </div>
 </section>
 
@@ -576,10 +578,11 @@ svg .ico { color: var(--accent); } svg .ico.b { color: var(--blue); } svg .ico.g
           <div class="chips" style="margin-top:8px"><span class="chip a">odin-memory</span></div>
         </div>
         <div class="panel rise" style="--d:.15s"><h3>Ordenar la casa</h3><p class="muted" style="margin-top:4px">Se pueden fusionar variantes, podar proyectos vacíos y asignar un dueño a registros antiguos que no lo tenían.</p></div>
+        <div class="panel rise" style="--d:.3s"><h3>Agrupar por organización</h3><p class="muted" style="margin-top:4px">Una etiqueta opcional reúne los proyectos de un cliente o un equipo. Se escribe una vez en la configuración y las notas nuevas la heredan.</p></div>
       </div>
     </div>
     <div class="note only-simple"><b class="tag">En simple</b><p>Es como un cartero que lee la dirección del sobre: primero busca una indicación clara, y solo si no hay ninguna usa el nombre de la calle.</p></div>
-    <div class="note tech only-tech"><b class="tag">Técnico</b><div><p>La canonicalización aplica NFC, minúsculas y colapsa <code>--</code> y <code>__</code>. Los comandos relevantes son <code>projects list|merge|consolidate|prune|rescue-ownership</code>. Con proyecto ambiguo las herramientas de escritura devuelven <code>ambiguous_project</code> junto con un <code>recovery_token</code> para reintentar con el proyecto elegido.</p></div></div>
+    <div class="note tech only-tech"><b class="tag">Técnico</b><div><p>La canonicalización aplica NFC, minúsculas y colapsa <code>--</code> y <code>__</code>. Los comandos relevantes son <code>projects list|merge|consolidate|prune|rescue-ownership</code>. Con proyecto ambiguo las herramientas de escritura devuelven <code>ambiguous_project</code> junto con un <code>recovery_token</code> para reintentar con el proyecto elegido. La organización es la clave <code>org</code> de <code>config.json</code>; se puede fijar con <code>save --org</code> y filtrar con <code>search --org</code> y <code>projects list --org</code>.</p></div></div>
   </div>
 </section>
 
@@ -733,10 +736,11 @@ svg .ico { color: var(--accent); } svg .ico.b { color: var(--blue); } svg .ico.g
     </div>
     <div class="panel rise" style="--d:.2s">
       <h3>3 · API HTTP local</h3>
-      <p class="muted" style="margin-top:6px">Un servidor en <code>localhost:7438</code> con todas las operaciones, útil para integrar otras herramientas. Puede protegerse con un token y también escuchar en un socket privado de Unix.</p>
+      <p class="muted" style="margin-top:6px">Un servidor en <code>localhost:7438</code> con todas las operaciones, útil para integrar otras herramientas. Puede protegerse con un token y también escuchar en un socket privado de Unix. Se deja funcionando en segundo plano y se controla con órdenes cortas:</p>
+      <div class="chips" style="margin-top:10px"><span class="chip">run -d</span><span class="chip">ps</span><span class="chip">logs -f</span><span class="chip">restart</span><span class="chip">stop</span></div>
     </div>
     <div class="note only-simple"><b class="tag">En simple</b><p>Es como tener un panel de control: puedes mirar el cuaderno, corregirlo o buscar algo tú mismo, sin pasar por el asistente.</p></div>
-    <div class="note tech only-tech"><b class="tag">Técnico</b><div><p>La TUI usa Ink con una arquitectura al estilo Elm: <code>update(estado, mensaje)</code> es una función pura y los efectos se describen como comandos que ejecuta una capa fina. <code>/health</code> informa las capacidades del servidor. <code>serve --session-owned</code> levanta un servidor efímero que se detiene al cerrarse stdin.</p></div></div>
+    <div class="note tech only-tech"><b class="tag">Técnico</b><div><p>La TUI usa Ink con una arquitectura al estilo Elm: <code>update(estado, mensaje)</code> es una función pura y los efectos se describen como comandos que ejecuta una capa fina. <code>/health</code> informa las capacidades del servidor. <code>serve --session-owned</code> levanta un servidor efímero que se detiene al cerrarse stdin. <code>run -d</code> anota el proceso en <code>serve.pid</code>, y <code>stop</code> solo le envía una señal si <code>/health</code> devuelve el mismo token.</p></div></div>
   </div>
 </section>
 
@@ -915,8 +919,8 @@ svg .ico { color: var(--accent); } svg .ico.b { color: var(--blue); } svg .ico.g
       <p class="lead">Que las pruebas pasen no basta si las pruebas son débiles. Por eso cada pieza se verifica con capas que se refuerzan entre sí.</p>
     </div>
     <div class="grid">
-      <div class="panel rise"><h3>Pruebas automáticas</h3><p class="stat" style="border:0;padding:0;background:none"><b data-count="1006">1006</b><span>comprueban el comportamiento esperado</span></p></div>
-      <div class="panel rise" style="--d:.1s"><h3>Comparación con la referencia</h3><p class="stat" style="border:0;padding:0;background:none"><b data-count="131">131</b><span>pruebas ejecutan el mismo escenario en el proyecto original y en Odin, y comparan resultados</span></p></div>
+      <div class="panel rise"><h3>Pruebas automáticas</h3><p class="stat" style="border:0;padding:0;background:none"><b data-count="1043">1043</b><span>comprueban el comportamiento esperado</span></p></div>
+      <div class="panel rise" style="--d:.1s"><h3>Comparación con la referencia</h3><p class="stat" style="border:0;padding:0;background:none"><b data-count="136">136</b><span>pruebas ejecutan el mismo escenario en el proyecto original y en Odin, y comparan resultados</span></p></div>
       <div class="panel rise" style="--d:.2s"><h3>Mutaciones</h3><p class="muted" style="margin-top:6px">Se rompe el código a propósito para comprobar que alguna prueba lo detecta.</p></div>
       <div class="panel rise" style="--d:.3s"><h3>Guardias de proceso</h3><p class="muted" style="margin-top:6px">Verificaciones que impiden que la documentación y el código se desalineen.</p></div>
     </div>
@@ -924,7 +928,7 @@ svg .ico { color: var(--accent); } svg .ico.b { color: var(--blue); } svg .ico.g
       <h3 style="margin-bottom:10px">Así se ve una mutación</h3>
       <div class="term">
         <div><span class="dim">código    </span><span class="code-flip" style="display:inline-block;min-width:34ch;vertical-align:top"><span class="flipA">if (cursor &lt; items.length - 1)</span><span class="flipB" style="color:var(--red)">if (cursor &lt;= items.length - 1)</span></span></div>
-        <div style="margin-top:6px"><span class="dim">pruebas   </span><span class="code-flip" style="display:inline-block;min-width:40ch;vertical-align:top"><span class="flipA" style="color:var(--green)">✓ 1006 pasan</span><span class="flipB" style="color:var(--red)">✗ 1 falla: la mutación se detectó</span></span></div>
+        <div style="margin-top:6px"><span class="dim">pruebas   </span><span class="code-flip" style="display:inline-block;min-width:40ch;vertical-align:top"><span class="flipA" style="color:var(--green)">✓ 1042 pasan</span><span class="flipB" style="color:var(--red)">✗ 1 falla: la mutación se detectó</span></span></div>
       </div>
       <p class="muted" style="margin-top:10px;font-size:.88rem">Si ninguna prueba falla, esa línea no estaba realmente protegida y se añade una prueba nueva.</p>
     </div>
@@ -979,7 +983,7 @@ svg .ico { color: var(--accent); } svg .ico.b { color: var(--blue); } svg .ico.g
       <div class="panel rise">
         <h3 style="margin-bottom:10px">Hecho</h3>
         <div class="chips">
-          <span class="chip g">Memoria local</span><span class="chip g">Búsqueda</span><span class="chip g">Proyectos</span><span class="chip g">Servidor MCP</span><span class="chip g">CLI y HTTP</span><span class="chip g">Git Sync</span><span class="chip g">Doctor</span><span class="chip g">Copilot</span><span class="chip g">Hooks</span><span class="chip g">TUI</span><span class="chip g">Cloud</span><span class="chip g">Panel web</span><span class="chip g">Reconstrucción</span>
+          <span class="chip g">Memoria local</span><span class="chip g">Búsqueda</span><span class="chip g">Proyectos</span><span class="chip g">Servidor MCP</span><span class="chip g">CLI y HTTP</span><span class="chip g">Servidor en segundo plano</span><span class="chip g">Organizaciones</span><span class="chip g">Git Sync</span><span class="chip g">Doctor</span><span class="chip g">Copilot</span><span class="chip g">Hooks</span><span class="chip g">TUI</span><span class="chip g">Cloud</span><span class="chip g">Panel web</span><span class="chip g">Reconstrucción</span>
         </div>
       </div>
       <div class="panel rise" style="--d:.1s">
@@ -1000,7 +1004,7 @@ svg .ico { color: var(--accent); } svg .ico.b { color: var(--blue); } svg .ico.g
       </div>
     </div>
     <div class="note only-simple"><b class="tag">En simple</b><p>El producto está terminado y probado por dentro. Falta ensayarlo con las herramientas reales de Copilot y en el entorno donde se reconstruirá.</p></div>
-    <div class="note tech only-tech"><b class="tag">Técnico</b><div><p>Diferencias conocidas respecto al original: el HTML del panel no es idéntico (se compara el texto de los datos), las cargas reparadas conservan sus claves originales y la copia de seguridad de <code>doctor discard-empty-prompt</code> no endurece los permisos del directorio.</p></div></div>
+    <div class="note tech only-tech"><b class="tag">Técnico</b><div><p>Diferencias conocidas respecto al original: el HTML del panel no es idéntico (se compara el texto de los datos), las cargas reparadas conservan sus claves originales, la organización de una nota se conserva al pasar por la nube (el original la descarta) y la copia de seguridad de <code>doctor discard-empty-prompt</code> no endurece los permisos del directorio.</p></div></div>
   </div>
 </section>
 
